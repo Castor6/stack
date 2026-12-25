@@ -1,0 +1,51 @@
+name: Extended checks
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 3 * * 1'
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22.x'
+          cache: npm
+      - run: npm ci --no-fund --no-audit
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run build
+      - run: npx --no-install playwright install --with-deps chromium webkit
+      - run: bash scripts/heic-fixtures.sh
+      - name: Test iPhone samples, desktop to mobile sync and mobile WebKit
+        run: |
+          STACK_BROWSERS=chromium npm run test:e2e -- --forbid-only tests/heic.spec.ts tests/cross.spec.ts tests/scroll.spec.ts
+          STACK_BROWSERS=webkit STACK_CROSS='' npm run test:e2e -- --forbid-only
+  scan:
+    if: github.event_name == 'schedule' || github.workflow == 'Extended checks'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: docker build --pull -t stack:candidate .
+      - name: Install image scanner
+        id: grype
+        uses: anchore/scan-action/download-grype@27805bf3b4e84b4a5c980df22ed233c00390a439
+        with:
+          grype-version: v0.119.0
+      - name: Scan the candidate image
+        env:
+          GRYPE: ${{ steps.grype.outputs.cmd }}
+        run: '"$GRYPE" stack:candidate --only-fixed --fail-on critical'
