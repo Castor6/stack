@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref, computed, nextTick } from 'vue'
-import { changeProtection, panel, profile, unlocked } from '../library'
+import { changeProtection, panel, profile } from '../library'
 import { message } from '../api'
 import Icon from './Icon.vue'
 
+defineProps<{ title: string }>()
 const busy = defineModel<boolean>('busy', { required: true })
 const pending = ref(false)
 const password = ref('')
@@ -38,7 +39,8 @@ async function apply() {
     await changeProtection(enabled, password.value, needsPin.value ? first.value : undefined)
     clear()
     pending.value = false
-    result.value = enabled ? '已开启保护，所有设备都需重新解锁。' : '已关闭保护，私密标记仍会保留。'
+    if (enabled) return
+    result.value = '已关闭保护，私密标记仍会保留。'
     void nextTick(() => toggle.value?.focus())
   } catch (err) {
     error.value = message(err)
@@ -51,7 +53,7 @@ async function apply() {
 </script>
 <template>
   <div class="privacySettings">
-    <h3>设置</h3>
+    <h3>{{ title }}</h3>
     <button
       class="protectionSwitch"
       role="switch"
@@ -68,13 +70,9 @@ async function apply() {
     </button>
     <p v-if="!pending" id="protectionHint">
       {{
-        !profile.protection
-          ? '登录后可直接查看所有相册。开启保护后，标有「私密」的相册会隐藏。'
-          : !profile.hasPin
-            ? '首次使用私密相册前，请设置四位码。'
-            : unlocked
-              ? '当前页面已解锁。连点首页标题三次可再次隐藏私密相册。'
-              : '连点首页标题三次，输入四位码即可查看私密相册。'
+        profile.protection
+          ? '已解锁。连点首页标题三次可退出私密模式。'
+          : '登录后可直接查看所有相册。开启保护后，标有「私密」的相册会隐藏。'
       }}
     </p>
     <form v-if="pending" @submit.prevent="apply" class="protectionForm">
@@ -133,7 +131,7 @@ async function apply() {
     </form>
     <template v-else>
       <p v-if="result" role="status" class="protectionResult">{{ result }}</p>
-      <div class="accountMenu" v-if="unlocked || !profile.hasPin">
+      <div class="accountMenu">
         <button @click="panel = { type: 'pin' }">
           {{ profile.hasPin ? '修改四位码' : '设置四位码' }}<Icon name="back" />
         </button>

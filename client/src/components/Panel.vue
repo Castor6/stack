@@ -32,7 +32,7 @@ const title = computed(
   () =>
     ({
       profile: '个人中心',
-      settings: '设置',
+      settings: '私密设置',
       username: '修改账号',
       password: '修改登录密码',
       pin: profile.value.hasPin ? '修改四位码' : '设置四位码',
@@ -61,6 +61,10 @@ const isPrivate = ref(unlocked.value && profile.value.protection)
 const error = ref('')
 const prior = document.activeElement as HTMLElement
 const privatePrompt = computed(() => ['pin', 'unlock', 'lock'].includes(panel.type))
+const parentDialog = computed(() => {
+  if (panel.type === 'settings') return { type: 'profile', label: '返回个人中心' } as const
+  if (panel.type === 'pin' && unlocked.value) return { type: 'settings', label: '返回私密设置' } as const
+})
 function keepPromptFocus(event: PointerEvent) {
   // Extra clicks on the logo hit the backdrop once the prompt opens.
   if (!privatePrompt.value) return
@@ -153,12 +157,22 @@ function digits(e: Event) {
   >
     <section
       class="pop"
-      :class="['pop-' + panel.type]"
+      :class="['pop-' + panel.type, { withBack: parentDialog }]"
       ref="box"
       role="dialog"
       aria-modal="true"
       :aria-label="title"
     >
+      <button
+        v-if="parentDialog"
+        class="panelBack"
+        :aria-label="parentDialog.label"
+        :title="parentDialog.label"
+        :disabled="busy"
+        @click="active = { type: parentDialog.type }"
+      >
+        <Icon name="back" />
+      </button>
       <button aria-label="关闭" class="dismiss" :disabled="busy" @click="close">
         <Icon name="close" />
       </button>
@@ -172,7 +186,7 @@ function digits(e: Event) {
         <Organize v-else-if="panel.type === 'organize'" :album="panel.album" v-model:busy="busy" />
         <Existing v-else-if="panel.type === 'existing'" :album="panel.album" v-model:busy="busy" />
         <Recent v-else-if="panel.type === 'trash'" v-model:busy="busy" />
-        <PrivacySettings v-else-if="panel.type === 'settings'" v-model:busy="busy" />
+        <PrivacySettings v-else-if="panel.type === 'settings'" :title="title" v-model:busy="busy" />
         <AccountSettings
           v-else-if="panel.type === 'username' || panel.type === 'password' || panel.type === 'pin'"
           :kind="panel.type"
@@ -186,7 +200,9 @@ function digits(e: Event) {
           </div>
           <div class="accountMenu">
             <button @click="active = { type: 'trash' }">最近删除<Icon name="back" /></button>
-            <button @click="active = { type: 'settings' }">设置<Icon name="back" /></button>
+            <button v-if="unlocked" @click="active = { type: 'settings' }">
+              私密设置<Icon name="back" />
+            </button>
             <button @click="active = { type: 'username' }">修改账号<Icon name="back" /></button>
             <button @click="active = { type: 'password' }">修改登录密码<Icon name="back" /></button>
             <button class="leave" @click="active = { type: 'logout' }">退出登录</button>

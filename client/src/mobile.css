@@ -1106,7 +1106,7 @@
     .sheetMode .pop {
       border-radius: 16px;
     }
-    .pop-settings .dismiss {
+    .pop-settings :is(.dismiss, .panelBack) {
       top: 10px;
     }
     .pop-settings .details {

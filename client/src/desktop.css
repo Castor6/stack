@@ -487,6 +487,11 @@
     height: 42px;
     color: var(--dim);
   }
+  .pop.withBack :is(.panelBack, .dismiss) {
+    top: 18px;
+    width: 44px;
+    height: 44px;
+  }
   .dismiss svg {
     width: 19px;
     height: 19px;

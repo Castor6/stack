@@ -254,6 +254,25 @@ textarea:focus-visible {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+.pop.withBack h3 {
+  padding-inline: 32px;
+  text-align: center;
+}
+.pop .panelBack {
+  position: absolute;
+  top: 22px;
+  left: 6px;
+  width: 44px;
+  height: 44px;
+  color: var(--dim);
+}
+.panelBack svg {
+  width: 23px;
+  height: 23px;
+}
+.panelBack:hover {
+  color: var(--rust);
+}
 .pick {
   gap: 12px;
 }

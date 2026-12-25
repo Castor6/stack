@@ -27,7 +27,7 @@ type Page = {
   grid?: boolean
   viewer?: boolean
   crop?: boolean
-  dialog?: Panel['type']
+  dialog?: Panel['type'] | 'settingsPin'
   y: number
 }
 type Entry = { stack: 1; page: Page; parents: Page[] }
@@ -39,7 +39,7 @@ let returning = false
 let active: Entry = { stack: 1, page: fresh(), parents: [] }
 
 function url(page: Page) {
-  if (page.dialog === 'settings') return '/settings'
+  if (page.dialog === 'settings' || page.dialog === 'settingsPin') return '/settings'
   if (!page.album) return '/'
   let path = '/album/' + page.album
   if (page.viewer && page.selected) path += '/photo/' + page.selected
@@ -67,11 +67,13 @@ function capture(): Page {
     grid: grid.value,
     viewer: viewing.value,
     crop: editing.value,
-    dialog: panel.value?.type,
+    dialog: panel.value?.type === 'pin' && unlocked.value ? 'settingsPin' : panel.value?.type,
     y: scrollY,
   }
 }
 function level(page: Page) {
+  if (page.dialog === 'settingsPin') return 6
+  if (page.dialog === 'settings') return 5
   return page.dialog ? 4 : page.crop ? 3 : page.viewer ? 2 : page.album ? 1 : 0
 }
 function write(page: Page, push = false) {
@@ -113,6 +115,8 @@ function sync() {
   }
   if (to > from) {
     if (page.viewer && !old.viewer) active.page.selected = page.selected
+    // A protection change can remove the private album underneath both dialogs.
+    if (page.dialog === 'settings' && !old.dialog) enter({ ...page, dialog: 'profile' })
     enter(page)
   } else write(page)
 }
@@ -136,9 +140,12 @@ export function openAlbum(album: Album) {
   void restore(active)
 }
 
-function restoreDialog(type?: Panel['type']): Panel | undefined {
+function restoreDialog(type?: Page['dialog']): Panel | undefined {
   switch (type) {
     case 'settings':
+    case 'settingsPin':
+      if (!unlocked.value) return { type: 'profile' }
+      return { type: type === 'settingsPin' ? 'pin' : 'settings' }
     case 'profile':
     case 'username':
     case 'password':
@@ -170,7 +177,11 @@ async function restore(entry: Entry) {
   pendingUnlock = undefined
   active = entry
   const page = entry.page
-  if (page.dialog === 'settings' && page.album && !albums.value.some((a) => a.id === page.album)) {
+  if (
+    (page.dialog === 'settings' || page.dialog === 'settingsPin' || page.dialog === 'profile') &&
+    page.album &&
+    !albums.value.some((a) => a.id === page.album)
+  ) {
     page.album = page.selected = undefined
     page.grid = page.viewer = page.crop = false
   }

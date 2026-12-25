@@ -34,6 +34,7 @@ test('first login, hidden PIN settings, username, password and active session re
     await button('保存并登录').click()
     await button('个人中心').click()
     await expect(page.getByRole('dialog')).not.toContainText('四位')
+    await expect(button('私密设置')).toHaveCount(0)
     await button('修改账号').click()
     await fill('当前登录密码', 'abc12345')
     await fill('新账号', 'new-owner')
@@ -49,6 +50,7 @@ test('first login, hidden PIN settings, username, password and active session re
     await triplet()
     await page.mouse.click(3, 3)
     await expect(page.getByRole('dialog', { name: '设置四位码' })).toBeVisible()
+    await expect(button('返回私密设置')).toHaveCount(0)
     const savePin = async (pin: string) => {
       await fill('当前登录密码', 'newpass8')
       await fill('新四位码', pin)
@@ -58,7 +60,7 @@ test('first login, hidden PIN settings, username, password and active session re
     }
     await savePin('0011')
     await button('个人中心').click()
-    await button('设置').click()
+    await button('私密设置').click()
     await button('修改四位码').click()
     await savePin('0002')
     await triplet()

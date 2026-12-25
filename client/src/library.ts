@@ -100,7 +100,7 @@ function observeProtection() {
 }
 
 // Keep a normal album and any unfinished public note in place across a policy change.
-function discardPrivateAccess(local = false) {
+function discardPrivateAccess(keepSettings = false) {
   const album = current.value
   const dialog = panel.value
   const keepNote =
@@ -122,7 +122,8 @@ function discardPrivateAccess(local = false) {
     editing.value = position.editing
     window.scrollTo(0, position.y)
   }
-  if (keepNote || (local && dialog?.type === 'settings')) panel.value = dialog
+  if (keepNote) panel.value = dialog
+  if (dialog?.type === 'settings') panel.value = keepSettings ? dialog : { type: 'profile' }
 }
 
 // The stream reports a revision, never a grant or a private cache key. On a remote
@@ -171,7 +172,7 @@ export async function changeProtection(enabled: boolean, password: string, pin?:
   try {
     const session = await api.protection(enabled, password, pin)
     if (scope !== generation) return
-    discardPrivateAccess(true)
+    discardPrivateAccess(!session.protection)
     await applyProtection(session)
   } finally {
     observeProtection()
