@@ -473,7 +473,6 @@
   }
   .pop {
     position: relative;
-    overflow: hidden;
     width: min(90%, 402px);
     border-radius: 12px;
     box-shadow: 0 10px 55px #27140740;
@@ -499,10 +498,16 @@
   .details {
     padding: 25px 25px 24px;
   }
-  .details h3 {
+  .pop h3 {
     font: 600 22px/1.35 var(--hand);
     padding-right: 20px;
     overflow-wrap: anywhere;
+  }
+  .pop .pageHeading {
+    margin: 25px 25px 0;
+  }
+  .pageMode .details {
+    padding-top: 0;
   }
   .details p {
     font-size: 14px;

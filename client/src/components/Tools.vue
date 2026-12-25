@@ -20,10 +20,13 @@ import Icon from './Icon.vue'
       <Icon name="upload" />
     </button>
     <button
+      id="profileTrigger"
       aria-label="个人中心"
       :title="mobile ? undefined : '个人中心'"
       aria-haspopup="dialog"
-      @click="panel = { type: 'profile' }"
+      :aria-expanded="panel?.type === 'profile'"
+      :aria-controls="panel?.type === 'profile' ? 'profileMenu' : undefined"
+      @click="panel = panel?.type === 'profile' ? undefined : { type: 'profile' }"
     >
       <Icon name="person" />
     </button>

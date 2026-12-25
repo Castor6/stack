@@ -19,7 +19,7 @@ export type Panel =
   | { type: 'upload'; album: Album; files?: File[]; fromCover?: boolean }
 
 export function isProfileChild(type?: string) {
-  return type === 'settings' || type === 'trash' || type === 'account'
+  return type === 'settings' || type === 'trash' || type === 'account' || type === 'logout'
 }
 
 export const phase = ref<'connecting' | 'login' | 'library' | 'offline'>('connecting')
