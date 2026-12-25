@@ -10,3 +10,9 @@ playwright-report/
 coverage/
 *.log
 .DS_Store
+LOCAL_OPS.md
+*.pem
+*.key
+*.p12
+*.sqlite*
+**/__pycache__/
