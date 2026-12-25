@@ -1,4 +1,4 @@
-import { nextTick, watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import type { Album } from '../../shared/model'
 import {
   ready,
@@ -34,6 +34,7 @@ type Page = {
 type Entry = { stack: 1; page: Page; parents: Page[] }
 const fresh = (): Page => ({ y: 0 })
 let restoring = false
+export const openingLink = ref(false)
 let traversal = 0
 let pendingUnlock: Entry | undefined
 let returning = false
@@ -170,8 +171,9 @@ function restoreDialog(type?: Page['dialog']): Panel | undefined {
   }
 }
 
-async function restore(entry: Entry) {
+async function restore(entry: Entry, initial = false) {
   const seq = ++traversal
+  openingLink.value = false
   const previousLoad = restoring
   restoring = true
   pendingUnlock = undefined
@@ -202,8 +204,12 @@ async function restore(entry: Entry) {
         } else if (!problem.value) notify('相册不存在或已移除')
         return
       }
+      // Keep the shelf visible on ordinary taps, but don't flash it on a direct link.
+      openingLink.value = initial
       await loadAlbum(album, entry.parents[0]?.y ?? 0)
-      if (seq !== traversal || !ready.value || current.value?.id !== page.album) return
+      if (seq !== traversal || !ready.value) return
+      openingLink.value = false
+      if (current.value?.id !== page.album) return
     }
     if (page.album && current.value) {
       const at = current.value.photos.findIndex((p) => p.id === selected)
@@ -230,9 +236,10 @@ async function restore(entry: Entry) {
 export function bindNavigation() {
   history.scrollRestoration = 'manual'
   watch(ready, (live) => {
-    if (live) void restore(readEntry())
+    if (live) void restore(readEntry(), true)
     else {
       traversal++
+      openingLink.value = false
       restoring = returning = false
       pendingUnlock = undefined
     }

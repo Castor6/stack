@@ -276,10 +276,7 @@ async function enter(session: Session, scope: number) {
   void activity()
   scheduleExpiry()
   await refresh()
-  if (generation === scope) {
-    ready.value = true
-    observeProtection()
-  }
+  if (generation === scope) observeProtection()
 }
 
 export async function boot() {
@@ -379,6 +376,9 @@ export async function refresh() {
       return home()
     }
     if (rev === revision) problem.value = message(error)
+  } finally {
+    // A newer refresh may have superseded the first request during startup.
+    if (rev === revision) ready.value = true
   }
 }
 export async function loadAlbum(album: Album, homeY: number) {

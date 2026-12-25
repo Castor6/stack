@@ -1,0 +1,135 @@
+/* Inlined in the document so slow application assets don't delay the first paint. */
+#startup {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  background: radial-gradient(#8a663d1c 0.7px, transparent 0.85px) 0 0 / 5.7px 5.7px #f7f1e4;
+  color: #745d47;
+  text-align: center;
+  font:
+    400 14px/1.5 -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    sans-serif;
+}
+/* Vue leaves only a comment in #app until it can render the destination. */
+#app:not(:empty) + #startup {
+  display: none;
+}
+#startup .opening {
+  position: relative;
+  padding: 50px 0;
+  animation: reveal 0s 200ms both;
+}
+#startup .prints {
+  position: relative;
+  width: 112px;
+  height: 132px;
+  margin: 0 auto 30px;
+}
+#startup .prints > div {
+  position: absolute;
+  inset: 0;
+  border-radius: 3px;
+  background: #fffdf6;
+  box-shadow:
+    0 0 0 1px #8d674419,
+    0 2px 3px #684d3114,
+    0 6px 12px #7f4a1c18;
+}
+#startup .prints > :first-child {
+  transform: translate(-10px, 4px) rotate(-11deg);
+}
+#startup .prints > :nth-child(2) {
+  transform: translate(10px, 2px) rotate(9deg);
+}
+#startup .prints > :last-child {
+  transform: rotate(-2.2deg);
+}
+#startup .prints > :last-child::before {
+  content: '';
+  position: absolute;
+  width: 39%;
+  left: 30.5%;
+  top: -7px;
+  height: 15px;
+  transform: rotate(6deg);
+  background: repeating-linear-gradient(90deg, #a98c5018 0 2px, #c9a96718 2px 4px), #dfc791bc;
+}
+#startup img {
+  display: block;
+  margin: 7px;
+  padding: 22px;
+  background: linear-gradient(155deg, #fbf2de, #efe2c8);
+}
+#startup strong {
+  color: #322a22;
+  font:
+    700 27px/1.2 'Helvetica Neue',
+    Arial,
+    sans-serif;
+  letter-spacing: -0.055em;
+}
+#startup .dots {
+  display: flex;
+  gap: 9px;
+  justify-content: center;
+  align-items: center;
+  height: 28px;
+  margin: 9px 0 8px;
+}
+#startup i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #de5a29;
+}
+#startup a {
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  line-height: 44px;
+  color: #a34228;
+  animation: reveal 0s 12s backwards;
+}
+@keyframes reveal {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #startup .prints {
+    animation: floatPrints 3.6s ease-in-out 200ms infinite;
+  }
+  #startup i {
+    animation: liftDot 1.5s ease-in-out 200ms infinite backwards;
+  }
+  #startup i:nth-child(2) {
+    animation-delay: 380ms;
+  }
+  #startup i:last-child {
+    animation-delay: 560ms;
+  }
+}
+@keyframes floatPrints {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes liftDot {
+  0%,
+  55%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+  27% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}

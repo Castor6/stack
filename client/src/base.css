@@ -545,9 +545,9 @@ progress {
   overflow: hidden;
 }
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *:before,
-  *:after {
+  #app *,
+  #app *:before,
+  #app *:after {
     animation: none !important;
     transition: none !important;
   }

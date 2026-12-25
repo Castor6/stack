@@ -3,7 +3,19 @@ import vue from '@vitejs/plugin-vue'
 
 export default defineConfig({
   root: 'client',
-  plugins: [vue()],
+  plugins: [
+    vue(),
+    {
+      name: 'stack-startup',
+      apply: 'build',
+      // Fetch the application CSS immediately without blocking the inline startup screen.
+      transformIndexHtml: {
+        order: 'post',
+        handler: (html) =>
+          html.replaceAll('<link rel="stylesheet"', '<link rel="preload" as="style" data-app-style'),
+      },
+    },
+  ],
   build: {
     outDir: '../dist/client',
     emptyOutDir: true,

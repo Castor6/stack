@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import {
   albums,
   bindLifecycle,
@@ -9,6 +9,7 @@ import {
   home,
   panel,
   phase,
+  ready,
   photoCount,
   problem,
   notice,
@@ -21,7 +22,7 @@ import {
   viewing,
 } from './library'
 import { mobile, date } from './ui'
-import { bindNavigation, openAlbum } from './navigation'
+import { bindNavigation, openAlbum, openingLink } from './navigation'
 import Login from './components/Login.vue'
 import Tools from './components/Tools.vue'
 import Icon from './components/Icon.vue'
@@ -32,6 +33,7 @@ import Reader from './components/Reader.vue'
 import Panel from './components/Panel.vue'
 import Viewer from './components/Viewer.vue'
 
+const showLibrary = computed(() => phase.value === 'library' && ready.value && !openingLink.value)
 const dragging = ref(false)
 let last = 0,
   hits = 0
@@ -47,8 +49,7 @@ function press(event: MouseEvent) {
 }
 function drop(event: DragEvent) {
   dragging.value = false
-  if (phase.value !== 'library' || viewing.value || panel.value || !event.dataTransfer?.files.length)
-    return
+  if (!showLibrary.value || viewing.value || panel.value || !event.dataTransfer?.files.length) return
   requestUpload(Array.from(event.dataTransfer.files))
 }
 onMounted(() => {
@@ -72,7 +73,7 @@ onMounted(() => {
     event.preventDefault()
     dragging.value =
       !!event.dataTransfer?.types.includes('Files') &&
-      phase.value === 'library' &&
+      showLibrary.value &&
       !viewing.value &&
       !panel.value
   })
@@ -93,7 +94,7 @@ watch([viewing, panel], () => {
 })
 </script>
 <template>
-  <div class="journal">
+  <div v-if="phase === 'login' || phase === 'offline' || showLibrary" class="journal">
     <Login v-if="phase !== 'library'" />
     <template v-else>
       <div class="main" :inert="viewing || (!!panel && panel.type !== 'profile')">
@@ -111,7 +112,9 @@ watch([viewing, panel], () => {
                 <path d="M3 6 Q49 -1 108 4 Q94 4 64 6 Q82 3 3 8Z" fill="currentColor" />
               </svg>
             </h2>
-            <p class="overview">{{ albums.length }} 本相册<span>·</span>{{ photoCount }} 张照片</p>
+            <p v-if="!problem || albums.length" class="overview">
+              {{ albums.length }} 本相册<span>·</span>{{ photoCount }} 张照片
+            </p>
             <Icon name="postmark" />
           </div>
           <OrderGrid v-if="albums.length" class="shelf" :items="albums" aria-label="我的相册">
@@ -139,7 +142,7 @@ watch([viewing, panel], () => {
               </span>
             </article>
           </OrderGrid>
-          <div v-else class="empty">
+          <div v-else-if="!problem" class="empty">
             <button class="first" @click="panel = { type: 'create' }">
               <span class="blankPrint"><Icon name="plus" /></span>新建第一本相册
             </button>
