@@ -446,6 +446,18 @@
   .pop .save:disabled {
     opacity: 0.45;
   }
+  .pop-create,
+  .pop-create .details,
+  .pop-create form,
+  .pop-create .fieldName:has(textarea) {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .pop-create .fieldName:has(textarea) {
+    /* Keep a label, its gap and at least 56px of writing space before scrolling. */
+    min-height: calc(1.45em + 6px + 56px);
+  }
   @container panel (height < 380px) {
     .pop-create .details {
       padding-block: 14px;
@@ -458,9 +470,6 @@
     .pop-create .noteField {
       margin-top: 4px;
       padding-block: 7px;
-    }
-    .pop-create textarea {
-      height: 56px;
     }
     .pop-create .dismiss {
       top: 4px;
