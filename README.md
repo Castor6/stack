@@ -158,10 +158,16 @@ docker compose up -d
 
 ## 开发与测试
 
+日常检查使用脚本测试和生产构建。`npm run build` 包含类型检查。
+
 ```sh
-npm run typecheck
 npm test
 npm run build
+```
+
+在本地验收界面时，可以手动操作，也可以在构建后按需运行 Playwright。CI 和发布流程不运行浏览器测试。
+
+```sh
 npx playwright install chromium
 npm run test:e2e
 ```

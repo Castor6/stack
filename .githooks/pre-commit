@@ -1,0 +1,22 @@
+#!/bin/sh
+# Check only the staged snapshot, including partially staged changesets.
+set -eu
+git diff --cached --check
+if git diff --cached --quiet -- .changeset; then
+  exit 0
+fi
+
+node --input-type=module <<'NODE'
+import { execFileSync } from 'node:child_process'
+
+const git = (...args) => execFileSync('git', args, { encoding: 'utf8' })
+const files = git('diff', '--cached', '--name-only', '--no-renames', '--diff-filter=AMT', '-z', '--', '.changeset')
+for (const file of files.split('\0')) {
+  if (!/^\.changeset\/[^./][^/]*\.md$/.test(file) || file === '.changeset/README.md') continue
+  const note = git('show', ':' + file)
+  if (!/^---\r?\n(["']?)stack\1: (patch|minor|major)\r?\n(\r?\n)*---\r?\n\s*\S/.test(note)) {
+    console.error(`请检查 ${file} 的包名 stack、版本级别和更新说明，修正后重新暂存。`)
+    process.exitCode = 1
+  }
+}
+NODE

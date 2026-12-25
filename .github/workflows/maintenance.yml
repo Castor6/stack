@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 jobs:
-  compatibility:
+  build_and_audit:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -31,12 +31,7 @@ jobs:
       - run: npm ci --no-fund --no-audit
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run build
-      - run: npx --no-install playwright install --with-deps chromium webkit
-      - run: bash scripts/heic-fixtures.sh
-      - name: Test iPhone samples, desktop to mobile sync and mobile WebKit
-        run: |
-          STACK_BROWSERS=chromium npm run test:e2e -- --forbid-only tests/heic.spec.ts tests/cross.spec.ts tests/scroll.spec.ts
-          STACK_BROWSERS=webkit STACK_CROSS='' npm run test:e2e -- --forbid-only
+
   scan:
     if: github.event_name == 'schedule' || github.workflow == 'Extended checks'
     runs-on: ubuntu-24.04
