@@ -7,7 +7,7 @@ export function trapTab(e: KeyboardEvent, root: HTMLElement) {
   const first = controls[0],
     last = controls.at(-1)
   if (!first || !last) return
-  if (e.shiftKey && document.activeElement === first) {
+  if (e.shiftKey && (document.activeElement === first || document.activeElement === root)) {
     e.preventDefault()
     last.focus()
   } else if (!e.shiftKey && document.activeElement === last) {

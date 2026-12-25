@@ -384,6 +384,10 @@ test('repeated title clicks keep private dialogs open without selecting text or 
     expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('')
     if (label === '输入四位码') {
       const field = modal.getByLabel('四位码', { exact: true })
+      if (hasTouch) {
+        await expect(modal).toBeFocused()
+        await field.tap()
+      }
       await expect(field).toBeFocused()
       await page.keyboard.type('01')
       await expect(field).toHaveValue('01')

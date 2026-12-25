@@ -2,6 +2,7 @@
 import { ref, computed, nextTick } from 'vue'
 import { changeProtection, panel, profile } from '../library'
 import { message } from '../api'
+import { mobile } from '../ui'
 import Icon from './Icon.vue'
 
 defineProps<{ title: string }>()
@@ -24,6 +25,7 @@ function toggleChange() {
   clear()
   result.value = ''
   pending.value = !pending.value
+  if (pending.value && mobile.value) return
   void nextTick(() => (pending.value ? passwordField.value : toggle.value)?.focus())
 }
 async function apply() {
@@ -45,7 +47,7 @@ async function apply() {
   } catch (err) {
     error.value = message(err)
     password.value = ''
-    passwordField.value?.focus()
+    if (!mobile.value) passwordField.value?.focus()
   } finally {
     busy.value = false
   }
