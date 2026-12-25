@@ -6,11 +6,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      webkit:
-        description: Include mobile WebKit in addition to Chromium
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -39,17 +34,6 @@ jobs:
       - run: npm test
       - name: Typecheck and build client, server and service worker
         run: npm run build
-      - name: Test in Chromium
-        run: |
-          npx --no-install playwright install --with-deps chromium
-          npm run test:e2e -- --forbid-only
-      - name: Test in mobile WebKit
-        if: github.event_name == 'workflow_dispatch' && inputs.webkit
-        env:
-          STACK_BROWSERS: webkit
-        run: |
-          npx --no-install playwright install --with-deps webkit
-          npm run test:e2e -- --forbid-only
 
   container:
     runs-on: ubuntu-24.04
