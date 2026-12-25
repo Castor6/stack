@@ -19,6 +19,7 @@ import {
 } from '../library'
 import { api, message } from '../api'
 import { trapTab } from '../focus'
+import { mobile } from '../ui'
 import { usePanelViewport } from '../panelViewport'
 import Icon from './Icon.vue'
 import Original from './Original.vue'
@@ -92,11 +93,14 @@ function keydown(e: KeyboardEvent) {
 }
 onMounted(() => {
   window.addEventListener('keydown', keydown, true)
-  ;(
-    field.value ||
-    box.value?.querySelector<HTMLElement>('[data-initial-focus]') ||
-    box.value?.querySelector('button')
-  )?.focus({ preventScroll: true })
+  const dialog = box.value!
+  // Keep focus inside the dialog without opening the mobile keyboard.
+  const initial = mobile.value
+    ? dialog
+    : field.value ||
+      dialog.querySelector<HTMLElement>('[data-initial-focus]') ||
+      dialog.querySelector('button')
+  initial?.focus({ preventScroll: true })
 })
 onBeforeUnmount(() => {
   busy.value = false
@@ -150,7 +154,7 @@ async function run() {
   } catch (err) {
     error.value = message(err)
     pin.value = ''
-    field.value?.focus()
+    if (!mobile.value) field.value?.focus()
   } finally {
     busy.value = false
   }
@@ -176,6 +180,7 @@ function digits(e: Event) {
       :class="['pop-' + panel.type, { withBack: parentDialog }]"
       ref="box"
       role="dialog"
+      tabindex="-1"
       :aria-modal="panel.type !== 'profile'"
       :aria-label="title"
     >
@@ -287,7 +292,7 @@ function digits(e: Event) {
               >相册备注（选填）<textarea
                 :readonly="busy"
                 class="noteField"
-                rows="2"
+                :rows="mobile ? 7 : 2"
                 v-model="note"
                 placeholder="写下这段回忆…"
                 aria-label="相册备注"
