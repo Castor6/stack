@@ -66,7 +66,7 @@ test('first login, hidden PIN settings, username, password and active session re
       ['password', 'username'],
       ['newPassword', 'password'],
     ])
-    await button('关闭').click()
+    await button('个人中心').click()
     await triplet()
     await page.mouse.click(3, 3)
     await expect(page.getByRole('dialog', { name: '设置四位码' })).toBeVisible()

@@ -95,7 +95,6 @@ onMounted(() => {
   ;(
     field.value ||
     box.value?.querySelector<HTMLElement>('[data-initial-focus]') ||
-    box.value?.querySelector<HTMLElement>('.pop-profile .accountMenu button') ||
     box.value?.querySelector('button')
   )?.focus({ preventScroll: true })
 })
@@ -190,7 +189,13 @@ function digits(e: Event) {
       >
         <Icon name="back" />
       </button>
-      <button aria-label="关闭" class="dismiss" :disabled="busy" @click="close">
+      <button
+        v-if="panel.type !== 'profile'"
+        aria-label="关闭"
+        class="dismiss"
+        :disabled="busy"
+        @click="close"
+      >
         <Icon name="close" />
       </button>
       <h3 v-if="pageHeading" class="pageHeading">{{ pageHeading }}</h3>

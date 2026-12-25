@@ -699,7 +699,7 @@ progress {
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 14px 38px 14px 6px;
+  padding: 14px 6px;
   margin: 0 13px 5px;
   flex: none;
   border-bottom: 1px solid var(--edge);
@@ -736,13 +736,6 @@ progress {
 }
 .accountMenu svg {
   transform: rotate(180deg);
-  color: var(--dim);
-}
-.journal .pop-profile .dismiss {
-  top: 10px;
-  right: 4px;
-  width: 44px;
-  height: 44px;
   color: var(--dim);
 }
 .pop-profile .accountMenu button {

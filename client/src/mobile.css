@@ -1108,9 +1108,6 @@
     .pop-profile .identity {
       padding-block: 6px;
     }
-    .journal .pop-profile .dismiss {
-      top: 2px;
-    }
     .pop-profile .accountMenu button {
       min-height: 44px;
     }

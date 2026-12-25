@@ -102,7 +102,7 @@ test.describe('long press ordering', () => {
     await expect(labels.first()).toHaveText(c)
     await button('个人中心').tap()
     await expect(button('相册排序')).toHaveCount(0)
-    await button('关闭').tap()
+    await button('个人中心').tap()
     const drop = await center(cards.nth(2))
     for (let i = 0; i < 2; i++) {
       await touch.down(cards.first())

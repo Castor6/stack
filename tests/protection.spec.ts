@@ -47,7 +47,7 @@ test('settings verify the password, sync with a second device, and revoke all pr
     await first.goBack()
     await expect(first.getByRole('dialog', { name: '个人中心' })).toBeVisible()
     await expect(button(first, '私密设置')).toBeVisible()
-    await button(first, '关闭').click()
+    await button(first, '个人中心').click()
     await first.locator('header .word').click({ clickCount: 6 })
     await expect(first.getByRole('dialog')).toHaveCount(0)
     await first.reload()

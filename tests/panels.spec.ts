@@ -10,6 +10,7 @@ async function expectAnchored(page: Page) {
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
   await expect(menu).toBeVisible()
   await expect(menu.getByRole('heading')).toHaveCount(0)
+  await expect(menu.getByRole('button', { name: '关闭', exact: true })).toHaveCount(0)
   await expect(menu.locator('.identity')).toContainText(account.username)
   await expect(page.locator('.modal')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   expect(
@@ -151,7 +152,7 @@ test('mobile photo management uses the full screen and the album menu stays anch
   await cover(page, album).click()
   await button(page, '个人中心').click()
   await expectAnchored(page)
-  await button(page, '关闭').click()
+  await button(page, '个人中心').click()
   await button(page, '整理相册').click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toHaveCSS('width', '390px')
