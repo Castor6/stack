@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for Stack releases
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=5min
+RandomizedDelaySec=45s
+Unit=stack-update.service
+
+[Install]
+WantedBy=timers.target

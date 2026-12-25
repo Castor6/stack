@@ -1,0 +1,14 @@
+[Unit]
+Description=Install a verified Stack release
+Wants=network-online.target
+After=network-online.target nginx.service docker.service
+Requires=docker.service nginx.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/stack/update.py
+TimeoutStartSec=45min
+UMask=0077
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
