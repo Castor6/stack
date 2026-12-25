@@ -11,9 +11,25 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>stack</title>
+    <style>
+      @import './src/startup.css';
+    </style>
   </head>
   <body>
     <div id="app"></div>
+    <div id="startup">
+      <div class="opening">
+        <div class="prints" aria-hidden="true">
+          <div></div>
+          <div></div>
+          <div><img src="/stack.svg" width="54" height="54" alt="" /></div>
+        </div>
+        <strong>stack</strong>
+        <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+        <span role="status">正在打开相册…</span>
+        <a href="">重新加载</a>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
