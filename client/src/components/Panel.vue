@@ -1,0 +1,298 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, computed, nextTick } from 'vue'
+import { NAME_LIMIT } from '../../../shared/model'
+import {
+  albums,
+  profile,
+  home,
+  panel as active,
+  lock,
+  unlock,
+  unlocked,
+  replaceAlbum,
+  libraryChanged,
+  replacePhoto,
+  signOut,
+  type Panel,
+} from '../library'
+import { api, message } from '../api'
+import { trapTab } from '../focus'
+import Icon from './Icon.vue'
+import Original from './Original.vue'
+import AccountSettings from './AccountSettings.vue'
+import Organize from './Organize.vue'
+import Upload from './Upload.vue'
+import Existing from './Existing.vue'
+import Recent from './Recent.vue'
+
+const { panel } = defineProps<{ panel: Panel }>()
+const title = computed(
+  () =>
+    ({
+      profile: '个人中心',
+      username: '修改账号',
+      password: '修改登录密码',
+      pin: profile.value.hasPin ? '修改四位码' : '设置四位码',
+      read: panel.type === 'read' && panel.subject.type === 'album' ? '相册备注' : '照片备注',
+      organize: '整理相册',
+      trash: '最近删除',
+      existing: '选择已有照片',
+      unlock: '输入四位码',
+      create: '新建相册',
+      pick: '上传到相册',
+      upload: '上传照片',
+      album: '编辑相册备注',
+      photo: '编辑照片备注',
+      logout: '退出登录',
+      lock: '隐藏私密相册',
+    })[panel.type],
+)
+const box = ref<HTMLElement>()
+const field = ref<HTMLInputElement | HTMLTextAreaElement>()
+const name = ref('')
+const note = ref(
+  panel.type === 'album' ? panel.album.note : panel.type === 'photo' ? panel.photo.note : '',
+)
+const pin = ref('')
+const isPrivate = ref(unlocked.value)
+const busy = ref(false)
+const error = ref('')
+const prior = document.activeElement as HTMLElement
+function close() {
+  if (!busy.value) active.value = undefined
+}
+function keydown(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopPropagation()
+    close()
+  }
+  if (e.key === 'Tab') trapTab(e, box.value!)
+}
+onMounted(() => {
+  window.addEventListener('keydown', keydown, true)
+  ;(
+    field.value ||
+    box.value?.querySelector<HTMLElement>('[data-initial-focus]') ||
+    box.value?.querySelector('button')
+  )?.focus({ preventScroll: true })
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', keydown, true)
+  if (!active.value) void nextTick(() => prior?.focus({ preventScroll: true }))
+})
+async function run() {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    switch (panel.type) {
+      case 'unlock':
+        await unlock(pin.value)
+        return
+      case 'lock':
+        lock()
+        return
+      case 'logout':
+        await signOut()
+        return
+      case 'create': {
+        const album = await api.create({
+          name: name.value.trim(),
+          note: note.value.trim(),
+          isPrivate: isPrivate.value,
+        })
+        if (active.value !== panel) return
+        replaceAlbum(album)
+        libraryChanged()
+        home(true)
+        active.value = { type: 'upload', album, files: panel.files }
+        return
+      }
+      case 'album':
+        replaceAlbum(await api.update(panel.album.id, { note: note.value.trim() }))
+        libraryChanged()
+        break
+      case 'photo':
+        replacePhoto(await api.edit(panel.photo, { note: note.value.trim() }))
+        libraryChanged()
+        break
+    }
+    if (active.value === panel) active.value = undefined
+  } catch (err) {
+    error.value = message(err)
+    pin.value = ''
+    field.value?.focus()
+  } finally {
+    busy.value = false
+  }
+}
+function digits(e: Event) {
+  const input = e.target as HTMLInputElement
+  pin.value = input.value.replace(/\D/g, '').slice(0, 4)
+  input.value = pin.value
+  if (pin.value.length === 4) void run()
+}
+</script>
+<template>
+  <div
+    class="modal"
+    :class="{ sheetMode: !['unlock', 'lock', 'logout'].includes(panel.type) }"
+    @click.self="!['pin', 'unlock', 'lock'].includes(panel.type) && close()"
+  >
+    <section
+      class="pop"
+      :class="['pop-' + panel.type]"
+      ref="box"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="title"
+    >
+      <button aria-label="关闭" class="dismiss" :disabled="busy" @click="close">
+        <Icon name="close" />
+      </button>
+      <div class="details">
+        <Upload
+          v-if="panel.type === 'upload'"
+          :album="panel.album"
+          :initial="panel.files"
+          @close="close"
+        />
+        <Organize v-else-if="panel.type === 'organize'" :album="panel.album" v-model:busy="busy" />
+        <Existing v-else-if="panel.type === 'existing'" :album="panel.album" v-model:busy="busy" />
+        <Recent v-else-if="panel.type === 'trash'" v-model:busy="busy" />
+        <AccountSettings
+          v-else-if="panel.type === 'username' || panel.type === 'password' || panel.type === 'pin'"
+          :kind="panel.type"
+          :title="title"
+          v-model:busy="busy"
+        />
+        <template v-else-if="panel.type === 'profile'">
+          <h3>{{ title }}</h3>
+          <div class="identity">
+            <Icon name="person" /><strong>{{ profile.username }}</strong>
+          </div>
+          <div class="accountMenu">
+            <button @click="active = { type: 'trash' }">最近删除<Icon name="back" /></button>
+            <button @click="active = { type: 'username' }">修改账号<Icon name="back" /></button>
+            <button @click="active = { type: 'password' }">修改登录密码<Icon name="back" /></button>
+            <button v-if="unlocked" @click="active = { type: 'pin' }">
+              修改四位码<Icon name="back" />
+            </button>
+            <button class="leave" @click="active = { type: 'logout' }">退出登录</button>
+          </div>
+        </template>
+        <template v-else-if="panel.type === 'read'">
+          <h3>{{ title }}</h3>
+          <p class="fullNote" tabindex="0">
+            {{ panel.subject.type === 'album' ? panel.subject.album.note : panel.subject.photo.note }}
+          </p>
+          <button class="primary" @click="active = panel.subject">编辑{{ title }}</button>
+        </template>
+        <template v-else-if="panel.type === 'pick'">
+          <h3>{{ title }}</h3>
+          <div v-if="albums.length" class="choices">
+            <button
+              v-for="a in albums"
+              :key="a.id"
+              class="pick"
+              @click="active = { type: 'upload', album: a, files: panel.files }"
+            >
+              <Original v-if="a.cover" :photo="a.cover" lazy /><span v-else class="blankPrint">＋</span>
+              {{ a.name }}<span class="kindMark" v-if="a.isPrivate">私密</span>
+            </button>
+          </div>
+          <button v-else class="primary" @click="active = { type: 'create', files: panel.files }">
+            新建相册
+          </button>
+        </template>
+        <form v-else @submit.prevent="run" autocomplete="off">
+          <h3>{{ title }}</h3>
+          <template v-if="panel.type === 'create'">
+            <div class="typeSwitch" v-if="unlocked" role="group" aria-label="相册类型">
+              <button
+                type="button"
+                aria-label="私密"
+                :aria-pressed="isPrivate"
+                @click="isPrivate = true"
+              >
+                私密
+              </button>
+              <button
+                type="button"
+                aria-label="普通"
+                :aria-pressed="!isPrivate"
+                @click="isPrivate = false"
+              >
+                普通
+              </button>
+            </div>
+            <label class="fieldName"
+              >相册名称<input
+                ref="field"
+                class="noteField"
+                required
+                v-model="name"
+                :maxlength="NAME_LIMIT"
+                placeholder="例如，秋天的公园"
+                aria-label="相册名称"
+            /></label>
+            <label class="fieldName"
+              >相册备注（选填）<textarea
+                :readonly="busy"
+                class="noteField"
+                rows="2"
+                v-model="note"
+                placeholder="写下这段回忆…"
+                aria-label="相册备注"
+              />
+            </label>
+          </template>
+          <template v-else-if="panel.type === 'album' || panel.type === 'photo'">
+            <textarea
+              :readonly="busy"
+              ref="field"
+              class="noteField"
+              rows="7"
+              :aria-label="panel.type === 'album' ? '相册备注' : '照片备注'"
+              v-model="note"
+              placeholder="写下这段回忆…"
+            />
+          </template>
+          <template v-else-if="panel.type === 'unlock'">
+            <label class="digits">
+              <input
+                ref="field"
+                type="password"
+                aria-label="四位码"
+                inputmode="numeric"
+                pattern="[0-9]{4}"
+                autocomplete="off"
+                :value="pin"
+                :readonly="busy"
+                @input="digits"
+              />
+              <span v-for="i in 4" :key="i" :class="{ target: pin.length === i - 1 }">{{
+                i <= pin.length ? '•' : ''
+              }}</span>
+            </label>
+          </template>
+          <p class="error" role="alert" v-if="error">{{ error }}</p>
+          <div class="editFoot" v-if="panel.type !== 'unlock'">
+            <button class="save" :disabled="busy || (panel.type === 'create' && !name.trim())">
+              {{
+                panel.type === 'create'
+                  ? '创建相册'
+                  : panel.type === 'logout'
+                    ? '退出登录'
+                    : panel.type === 'lock'
+                      ? '立即隐藏'
+                      : '保存'
+              }}
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>
+</template>

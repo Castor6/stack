@@ -1,0 +1,20 @@
+services:
+  stack:
+    build: .
+    init: true
+    restart: unless-stopped
+    user: '${STACK_UID:-1000}:${STACK_GID:-1000}'
+    ports:
+      - '${STACK_BIND:-127.0.0.1}:${STACK_PORT:-3210}:3210'
+    volumes:
+      - '${STACK_DB_DIR:-./.data/db}:/data/db'
+      - '${STACK_PHOTO_DIR:-./.data/photos}:/data/photos'
+    environment:
+      STACK_SECURE_COOKIE: '${STACK_SECURE_COOKIE:-true}'
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

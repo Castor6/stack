@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+        <path id="sq" d="M64 0C86 0 96 0 105.5 3.4Q119.6 8.7 124.6 22.5C128 32 128 42 128 64C128 86 128 96 124.6 105.5Q119.4 119.6 105.5 124.6C96 128 86 128 64 128C42 128 32 128 22.5 124.6Q8.5 119.6 3.4 105.5C0 96 0 86 0 64C0 42 0 32 3.4 22.5Q8.5 8.4 22.5 3.4C32 0 42 0 64 0Z"/>
+        <clipPath id="lim"><use href="#sq"/></clipPath>
+        <linearGradient id="sheen" x2=".35" y2="1">
+          <stop stop-color="#fff5ce" stop-opacity=".24"/><stop offset=".48" stop-color="#ffb283" stop-opacity=".04"/><stop offset="1" stop-color="#640c04" stop-opacity=".16"/>
+        </linearGradient>
+        <linearGradient id="surface" x2="0" y2="1">
+          <stop stop-color="#fff" stop-opacity=".54"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#371405" stop-opacity=".14"/>
+        </linearGradient>
+        <linearGradient id="sheet" x1=".2" y1=".1" x2=".4" y2=".9"><stop stop-color="#fffef5"/><stop offset="1" stop-color="#fff2d8"/></linearGradient>
+        <linearGradient id="shade" x1=".4" y1=".3" x2=".58" y2=".95"><stop stop-color="#ffe7bd"/><stop offset="1" stop-color="#ffcb92"/></linearGradient>
+<filter id="smallshadow" x="-35%" y="-40%" width="170%" height="190%"><feDropShadow dx="0" dy="1.6" stdDeviation="1.2" flood-color="#592914" flood-opacity=".22"/></filter>
+        <path id="layer" d="M22.4 55.3L27.8 52.6L56.6 66.4Q64 70.2 71.4 66.4L100.2 52.6L105.6 55.3C110.2 57.5 110.2 61.8 105.6 64L70.3 81Q64 84.15 57.7 81L22.4 64C17.8 61.8 17.8 57.5 22.4 55.3Z"/>
+        <symbol id="press" viewBox="0 0 128 128">
+          <use href="#sq" fill="#f45d2c"/>
+          <use href="#sq" fill="url(#sheen)"/>
+          <g transform="translate(0 1.75)" filter="url(#smallshadow)">
+            <use href="#layer" transform="translate(0 18.5)" fill="url(#shade)"/>
+            <use href="#layer" fill="#ffe5b9"/>
+            <path fill-rule="evenodd" d="M22.4 36.8L57.7 19.8Q64 16.65 70.3 19.8L105.6 36.8C110.2 39 110.2 43.3 105.6 45.5L70.3 62.5Q64 65.65 57.7 62.5L22.4 45.5C17.8 43.3 17.8 39 22.4 36.8ZM86 40.6a6.2 5.6 0 1 0 -12.4 0a6.2 5.6 0 1 0 12.4 0Z" fill="url(#sheet)"/>
+          </g>
+          <use href="#sq" fill="none" stroke="url(#surface)" stroke-width="1.4" clip-path="url(#lim)"/>
+        </symbol>
+      </defs>
+  <use href="#press" width="128" height="128"/>
+</svg>
