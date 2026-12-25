@@ -669,7 +669,7 @@ progress {
 .profileMode .pop-profile {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow: visible;
   width: min(100%, 268px);
   border-radius: 15px;
   box-shadow:
@@ -677,6 +677,17 @@ progress {
     0 4px 12px #57311512,
     0 16px 40px #57311529;
   transform-origin: calc(100% - 22px) 0;
+}
+.pop-profile::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  right: 16px;
+  width: 12px;
+  height: 12px;
+  background: var(--paper);
+  transform: rotate(45deg);
+  box-shadow: -1px -1px #69452322;
 }
 .profileMode .pop .details {
   padding: 0 10px 9px;

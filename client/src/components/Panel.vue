@@ -222,11 +222,9 @@ function digits(e: Event) {
         <template v-else-if="panel.type === 'profile'">
           <p v-if="panel.feedback" role="status" class="profileFeedback">{{ panel.feedback }}</p>
           <div class="accountMenu">
-            <button v-if="unlocked" @click="active = { type: 'settings' }">
-              私密设置<Icon name="back" />
-            </button>
-            <button @click="active = { type: 'trash' }">最近删除<Icon name="back" /></button>
-            <button @click="active = { type: 'account' }">修改账密<Icon name="back" /></button>
+            <button v-if="unlocked" @click="active = { type: 'settings' }">私密设置</button>
+            <button @click="active = { type: 'trash' }">最近删除</button>
+            <button @click="active = { type: 'account' }">修改账密</button>
             <button class="leave" @click="active = { type: 'logout' }">退出登录</button>
           </div>
         </template>
