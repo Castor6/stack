@@ -657,6 +657,10 @@ progress {
   background: #f4e8d5;
   border-radius: 50%;
 }
+.pop .profileFeedback {
+  margin: 0 0 14px;
+  color: var(--rust);
+}
 .accountMenu button {
   min-height: 54px;
   width: 100%;

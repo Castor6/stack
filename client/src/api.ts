@@ -77,7 +77,7 @@ export const api = {
   login: (username: string, password: string, newPassword?: string) =>
     send<Session | { requiresPasswordChange: true }>('/login', { username, password, newPassword }),
   renew: () => request<{ expiresAt: number }>('/session/renew', { method: 'POST' }),
-  account: (body: { password: string } & ({ username: string } | { newPassword: string })) =>
+  account: (body: { password: string; username?: string; newPassword?: string }) =>
     send<Profile>('/account', body, 'PATCH'),
   pin: (password: string, pin: string) => send<Profile>('/account/pin', { password, pin }, 'PUT'),
   logout: () => request('/logout', { method: 'POST' }),

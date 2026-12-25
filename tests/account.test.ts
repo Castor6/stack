@@ -84,7 +84,30 @@ test('one-use bootstrap, profile changes, independent sessions and sliding expir
   assert.equal((await request('albums', 'GET', undefined, other)).statusCode, 401)
   assert.equal((await change({ password: replacement, username: 'new' })).json().username, 'new')
   assert.equal((await login(password)).statusCode, 400)
-  assert.equal((await login(replacement, undefined, 'new')).json().key, activated.json().key)
+  const signedIn = await login(replacement, undefined, 'new')
+  assert.equal(signedIn.json().key, activated.json().key)
+  const second = 'stack_session=' + signedIn.cookies[0].value
+  const combined = { password: replacement, username: 'both', newPassword: randomUUID() }
+  const invalidChanges: Record<string, string>[] = [
+    { password: replacement },
+    { password: replacement, username: ' new ' },
+    { ...combined, username: '  ' },
+    { ...combined, username: 'x'.repeat(65) },
+    { ...combined, newPassword: '1234567' },
+    { ...combined, newPassword: replacement },
+    { ...combined, pin: '1234' },
+    { ...combined, password: 'incorrect' },
+  ]
+  for (const invalid of invalidChanges) assert.equal((await change(invalid)).statusCode, 400)
+  assert.equal((await request('session', 'GET', undefined, second)).json().username, 'new')
+  assert.equal((await change(combined)).json().username, 'both')
+  assert.equal((await request('albums', 'GET', undefined, second)).statusCode, 401)
+  assert.equal((await request('session', 'GET', undefined, cookie)).json().username, 'both')
+  assert.equal((await login(replacement, undefined, 'both')).statusCode, 400)
+  assert.equal((await login(combined.newPassword, undefined, 'new')).statusCode, 400)
+  const updated = await login(combined.newPassword, undefined, combined.username)
+  assert.equal(updated.json().key, activated.json().key)
+  assert.equal(updated.json().hasPin, true)
   expire(Date.now() - 1)
   assert.equal((await request('session/renew', 'POST', undefined, cookie)).statusCode, 401)
 })

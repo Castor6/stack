@@ -1,21 +1,25 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { MIN_PASSWORD } from '../../../shared/model'
 import { profile, updateProfile, panel, notify, unlock, changePin } from '../library'
 import { api, message, RequestError } from '../api'
 
-const { kind, title } = defineProps<{ kind: 'username' | 'password' | 'pin'; title: string }>()
+const { kind, title } = defineProps<{ kind: 'account' | 'pin'; title: string }>()
 const busy = defineModel<boolean>('busy', { required: true })
-const username = ref(profile.value.username)
+const username = ref('')
+const newUsername = computed(() =>
+  username.value && username.value !== profile.value.username ? username.value : undefined,
+)
 const passwordField = ref<HTMLInputElement>()
 const password = ref('')
 const replacement = ref('')
 const repeat = ref('')
 const error = ref('')
+const unchanged = computed(() => kind === 'account' && !newUsername.value && !replacement.value)
 
 async function save() {
-  if (busy.value) return
-  if (kind !== 'username' && repeat.value !== replacement.value) {
+  if (busy.value || unchanged.value) return
+  if (repeat.value !== replacement.value) {
     error.value = kind === 'pin' ? '两次四位码输入不一致' : '两次密码输入不一致'
     return
   }
@@ -24,17 +28,23 @@ async function save() {
   const scope = panel.value
   const firstPin = kind === 'pin' && !profile.value.hasPin
   try {
-    const next =
-      kind === 'pin'
-        ? await changePin(password.value, replacement.value)
-        : await api.account(
-            kind === 'username'
-              ? { password: password.value, username: username.value }
-              : { password: password.value, newPassword: replacement.value },
-          )
+    if (kind === 'account') {
+      const changes = { username: newUsername.value, newPassword: replacement.value || undefined }
+      const next = await api.account({ password: password.value, ...changes })
+      if (panel.value !== scope) return
+      updateProfile(next)
+      const feedback = changes.username
+        ? changes.newPassword
+          ? '账号和登录密码已更新'
+          : '账号已更新'
+        : '登录密码已更新'
+      panel.value = { type: 'profile', feedback }
+      return
+    }
+    const next = await changePin(password.value, replacement.value)
     if (panel.value !== scope) return
-    updateProfile(next, kind === 'pin')
-    if (kind === 'pin' && !next.protection) {
+    updateProfile(next, true)
+    if (!next.protection) {
       panel.value = { type: 'settings' }
     } else if (firstPin) {
       try {
@@ -43,8 +53,7 @@ async function save() {
         if (panel.value === scope) panel.value = { type: 'unlock' }
       }
     } else {
-      if (kind !== 'pin') panel.value = { type: 'profile' }
-      notify(kind === 'username' ? '账号已更新' : kind === 'password' ? '登录密码已更新' : '已保存')
+      notify('已保存')
     }
   } catch (e) {
     if (panel.value !== scope) return
@@ -75,7 +84,7 @@ async function save() {
             : '四位码只用于解锁私密相册，可以用 0 开头。'
       }}
     </p>
-    <p v-else>保存后，其他设备需要重新登录。</p>
+    <p v-else>不改的项留空。保存后，其他设备需重新登录。</p>
     <label class="fieldName"
       >当前登录密码<input
         :readonly="busy"
@@ -85,20 +94,11 @@ async function save() {
         v-model="password"
         type="password"
         autocomplete="current-password"
+        :placeholder="kind === 'account' ? '必填' : undefined"
         maxlength="256"
         required
     /></label>
-    <label v-if="kind === 'username'" class="fieldName"
-      >新账号<input
-        :readonly="busy"
-        class="noteField credential"
-        v-model.trim="username"
-        autocomplete="username"
-        autocapitalize="none"
-        maxlength="64"
-        required
-    /></label>
-    <template v-else-if="kind === 'pin'">
+    <template v-if="kind === 'pin'">
       <label class="fieldName"
         >新四位码<input
           :readonly="busy"
@@ -126,6 +126,17 @@ async function save() {
     </template>
     <template v-else>
       <label class="fieldName"
+        >新账号<input
+          :readonly="busy"
+          class="noteField credential"
+          v-model.trim="username"
+          :placeholder="'当前为 ' + profile.username"
+          autocomplete="username"
+          autocapitalize="none"
+          spellcheck="false"
+          maxlength="64"
+      /></label>
+      <label class="fieldName"
         >新登录密码<input
           :readonly="busy"
           class="noteField credential"
@@ -134,7 +145,7 @@ async function save() {
           maxlength="256"
           placeholder="8 至 256 个字符"
           autocomplete="new-password"
-          required
+          :required="!!repeat"
           v-model="replacement"
       /></label>
       <label class="fieldName"
@@ -145,17 +156,15 @@ async function save() {
           :minlength="MIN_PASSWORD"
           maxlength="256"
           autocomplete="new-password"
-          required
+          :required="!!replacement"
+          placeholder="再输入一次新密码"
           v-model="repeat"
       /></label>
     </template>
 
     <p class="error" role="alert" v-if="error">{{ error }}</p>
     <div class="editFoot">
-      <button
-        class="save"
-        :disabled="busy || (kind === 'username' && (!username || username === profile.username))"
-      >
+      <button class="save" :disabled="busy || unchanged || !password">
         {{ busy ? '保存中…' : '保存' }}
       </button>
     </div>

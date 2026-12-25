@@ -17,10 +17,13 @@ export const loginSchema = z.strictObject({
 })
 export const newPassword = z.string().min(MIN_PASSWORD).max(256)
 export const setupSchema = loginSchema.extend({ password: newPassword, pin: pinSchema })
-export const accountChange = z.union([
-  z.strictObject({ password: loginSchema.shape.password, username: loginSchema.shape.username }),
-  z.strictObject({ password: loginSchema.shape.password, newPassword }),
-])
+export const accountChange = z
+  .strictObject({
+    password: loginSchema.shape.password,
+    username: loginSchema.shape.username.optional(),
+    newPassword: newPassword.optional(),
+  })
+  .refine((change) => change.username !== undefined || change.newPassword !== undefined)
 export const pinChange = z.strictObject({ password: loginSchema.shape.password, pin: pinSchema })
 
 export const protectionChange = z.strictObject({
@@ -211,10 +214,11 @@ export class Auth {
   async changeAccount(req: FastifyRequest, input: z.infer<typeof accountChange>) {
     this.access(req)
     const owner = await this.verify('login', input.password, this.owner().username)
-    if ('newPassword' in input && input.newPassword === input.password)
-      throw new ApiError(400, '新密码不能与当前密码相同')
-    const password = 'newPassword' in input ? await hash(input.newPassword) : owner.password
-    const username = 'username' in input ? input.username : owner.username
+    const username = input.username ?? owner.username
+    if (username === owner.username && input.newPassword === undefined)
+      throw new ApiError(400, '账号没有变化')
+    if (input.newPassword === input.password) throw new ApiError(400, '新密码不能与当前密码相同')
+    const password = input.newPassword === undefined ? owner.password : await hash(input.newPassword)
     const { session } = this.access(req)
     transaction(this.db, () => {
       const changed = this.db

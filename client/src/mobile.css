@@ -1106,11 +1106,25 @@
     .sheetMode .pop {
       border-radius: 16px;
     }
-    .pop-settings :is(.dismiss, .panelBack) {
+    :is(.pop-settings, .pop-account) :is(.dismiss, .panelBack) {
       top: 10px;
     }
-    .pop-settings .details {
+    :is(.pop-settings, .pop-account) .details {
       padding-block: 10px;
+    }
+    .pop-account .details {
+      padding-bottom: 2px;
+    }
+    .pop-account form {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 14px;
+    }
+    .pop-account :is(h3, p, .editFoot) {
+      grid-column: 1 / -1;
+    }
+    .pop-account :is(.fieldName, .save) {
+      margin-top: 8px;
     }
     .pop-settings .protectionSwitch {
       min-height: 44px;

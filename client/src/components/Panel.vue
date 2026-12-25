@@ -7,6 +7,7 @@ import {
   home,
   panel as active,
   panelBusy as busy,
+  isProfileChild,
   lock,
   unlock,
   unlocked,
@@ -33,8 +34,7 @@ const title = computed(
     ({
       profile: '个人中心',
       settings: '私密设置',
-      username: '修改账号',
-      password: '修改登录密码',
+      account: '修改账密',
       pin: profile.value.hasPin ? '修改四位码' : '设置四位码',
       read: panel.type === 'read' && panel.subject.type === 'album' ? '相册备注' : '照片备注',
       organize: '整理相册',
@@ -62,7 +62,7 @@ const error = ref('')
 const prior = document.activeElement as HTMLElement
 const privatePrompt = computed(() => ['pin', 'unlock', 'lock'].includes(panel.type))
 const parentDialog = computed(() => {
-  if (panel.type === 'settings') return { type: 'profile', label: '返回个人中心' } as const
+  if (isProfileChild(panel.type)) return { type: 'profile', label: '返回个人中心' } as const
   if (panel.type === 'pin' && unlocked.value) return { type: 'settings', label: '返回私密设置' } as const
 })
 function keepPromptFocus(event: PointerEvent) {
@@ -188,7 +188,7 @@ function digits(e: Event) {
         <Recent v-else-if="panel.type === 'trash'" v-model:busy="busy" />
         <PrivacySettings v-else-if="panel.type === 'settings'" :title="title" v-model:busy="busy" />
         <AccountSettings
-          v-else-if="panel.type === 'username' || panel.type === 'password' || panel.type === 'pin'"
+          v-else-if="panel.type === 'account' || panel.type === 'pin'"
           :kind="panel.type"
           :title="title"
           v-model:busy="busy"
@@ -198,13 +198,13 @@ function digits(e: Event) {
           <div class="identity">
             <Icon name="person" /><strong>{{ profile.username }}</strong>
           </div>
+          <p v-if="panel.feedback" role="status" class="profileFeedback">{{ panel.feedback }}</p>
           <div class="accountMenu">
-            <button @click="active = { type: 'trash' }">最近删除<Icon name="back" /></button>
             <button v-if="unlocked" @click="active = { type: 'settings' }">
               私密设置<Icon name="back" />
             </button>
-            <button @click="active = { type: 'username' }">修改账号<Icon name="back" /></button>
-            <button @click="active = { type: 'password' }">修改登录密码<Icon name="back" /></button>
+            <button @click="active = { type: 'trash' }">最近删除<Icon name="back" /></button>
+            <button @click="active = { type: 'account' }">修改账密<Icon name="back" /></button>
             <button class="leave" @click="active = { type: 'logout' }">退出登录</button>
           </div>
         </template>

@@ -12,7 +12,7 @@ test('history restores grid, viewer, crop, profile, scroll position and the last
   page,
 }, info) => {
   await page.setViewportSize({ width: 390, height: 768 })
-  const name = info.project.name + '回廊'
+  const name = info.project.name + '回廊' + info.repeatEachIndex
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await login(page)
@@ -90,7 +90,30 @@ test('history restores grid, viewer, crop, profile, scroll position and the last
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await at(page, grid)
   await button(page, '个人中心').click()
-  await expect(button(page, '私密设置')).toHaveCount(0)
+  await expect(page.locator('.accountMenu button')).toHaveText(['最近删除', '修改账密', '退出登录'])
+  const profile = page.getByRole('dialog', { name: '个人中心' })
+  for (const name of ['最近删除', '修改账密']) {
+    await button(page, name).click()
+    const child = page.getByRole('dialog', { name })
+    await expect(child.getByRole('heading')).toHaveText(name)
+    if (name === '修改账密') {
+      await page.getByLabel('当前登录密码', { exact: true }).fill('unsaved-password')
+      await page.getByLabel('新账号', { exact: true }).fill('unsaved-name')
+      expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain('unsaved-')
+    }
+    await button(page, '返回个人中心').click()
+    await expect(profile).toBeVisible()
+    // The browser finishes the same-URL history traversal after the dialog changes.
+    await expect.poll(() => page.evaluate(() => history.state.page.dialog)).toBe('profile')
+    await page.goForward()
+    await expect(child).toBeVisible()
+    if (name === '修改账密') {
+      await expect(page.getByLabel('当前登录密码', { exact: true })).toHaveValue('')
+      await expect(page.getByLabel('新账号', { exact: true })).toHaveValue('')
+    }
+    await page.goBack()
+    await expect(profile).toBeVisible()
+  }
   await page.goBack()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await at(page, grid)
@@ -114,6 +137,12 @@ test('private settings require private access and return through the profile', a
   await button(page, '关闭').click()
   await unlock(page)
   await button(page, '个人中心').click()
+  await expect(profile.locator('.accountMenu button')).toHaveText([
+    '私密设置',
+    '最近删除',
+    '修改账密',
+    '退出登录',
+  ])
   await entry.click()
   await at(page, '/settings')
   await expect(settings.getByRole('heading')).toHaveText('私密设置')

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,6 +8,16 @@ import { config } from '../server/config.js'
 import { buildApp } from '../server/app.js'
 import { SESSION_MS, RENEW_INTERVAL } from '../shared/model.js'
 import { login, create, cover, upload, note } from './browser.js'
+import { setup, account } from './support.js'
+
+function accountUpdateFields(page: Page) {
+  const updates: string[][] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/account') && request.method() === 'PATCH')
+      updates.push(Object.keys(request.postDataJSON()).sort())
+  })
+  return updates
+}
 
 test('first login, hidden PIN settings, username, password and active session renewal', async ({
   page,
@@ -35,17 +45,27 @@ test('first login, hidden PIN settings, username, password and active session re
     await button('个人中心').click()
     await expect(page.getByRole('dialog')).not.toContainText('四位')
     await expect(button('私密设置')).toHaveCount(0)
-    await button('修改账号').click()
+    const updates = accountUpdateFields(page)
+    await button('修改账密').click()
     await fill('当前登录密码', 'abc12345')
-    await fill('新账号', 'new-owner')
+    await expect(button('保存')).toBeDisabled()
+    await fill('新账号', ' stack ')
+    await expect(button('保存')).toBeDisabled()
+    await fill('新账号', ' new-owner ')
     await button('保存').click()
     await expect(page.locator('.identity')).toContainText('new-owner')
-    await button('修改登录密码').click()
+    await expect(page.getByRole('status')).toHaveText('账号已更新')
+    await button('修改账密').click()
     await fill('当前登录密码', 'abc12345')
     await fill('新登录密码', 'newpass8')
     await fill('确认新密码', 'newpass8')
     await button('保存').click()
-    await expect(page.locator('.identity')).toBeVisible()
+    await expect(page.locator('.identity')).toContainText('new-owner')
+    await expect(page.getByRole('status')).toHaveText('登录密码已更新')
+    expect(updates).toEqual([
+      ['password', 'username'],
+      ['newPassword', 'password'],
+    ])
     await button('关闭').click()
     await triplet()
     await page.mouse.click(3, 3)
@@ -85,6 +105,56 @@ test('first login, hidden PIN settings, username, password and active session re
     db.close()
     await app.close()
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+  }
+})
+
+test('a combined account update validates both fields and saves once before returning to the profile', async ({
+  browser,
+}) => {
+  const env = await setup(true)
+  const page = await browser.newPage({ baseURL: env.url, viewport: { width: 320, height: 568 } })
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const field = (name: string) => page.getByLabel(name, { exact: true })
+  const profile = page.getByRole('dialog', { name: '个人中心' })
+  const updates = accountUpdateFields(page)
+  try {
+    await login(page)
+    await button('个人中心').click()
+    await button('修改账密').click()
+    await field('新账号').fill('combined-owner')
+    await field('新登录密码').fill('combined-pass')
+    await field('确认新密码').fill('mismatched')
+    await expect(button('保存')).toBeDisabled()
+    await field('当前登录密码').fill('incorrect')
+    await button('保存').click()
+    await expect(page.getByRole('alert')).toContainText('两次密码输入不一致')
+    expect(updates).toHaveLength(0)
+    await field('确认新密码').fill('combined-pass')
+    await button('保存').click()
+    await expect(page.getByRole('alert')).toContainText('密码错误')
+    await expect(field('当前登录密码')).toHaveValue('')
+    await expect(field('新账号')).toHaveValue('combined-owner')
+    expect((await (await page.request.get('/api/session')).json()).username).toBe(account.username)
+    await field('当前登录密码').fill(account.password)
+    await button('保存').click()
+    await expect(profile.getByRole('status')).toHaveText('账号和登录密码已更新')
+    await expect(profile.locator('.identity')).toHaveText('combined-owner')
+    const keys = ['newPassword', 'password', 'username']
+    expect(updates).toEqual([keys, keys])
+    await expect.poll(() => page.evaluate(() => history.state.page.dialog)).toBe('profile')
+    await page.goBack()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await button('个人中心').click()
+    await button('退出登录').click()
+    await button('退出登录').click()
+    await field('账号').fill('combined-owner')
+    await field('密码').fill('combined-pass')
+    await button('登录').click()
+    await expect(button('个人中心')).toBeVisible()
+  } finally {
+    await page.close()
+    await env.app.close()
+    env.cleanup()
   }
 })
 

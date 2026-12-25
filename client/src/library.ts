@@ -6,7 +6,8 @@ import { flush, forget } from './originals'
 import { useKey } from './cipher'
 
 export type Panel =
-  | { type: 'unlock' | 'lock' | 'logout' | 'profile' | 'username' | 'password' | 'pin' | 'settings' }
+  | { type: 'unlock' | 'lock' | 'logout' | 'account' | 'pin' | 'settings' }
+  | { type: 'profile'; feedback?: string }
   | { type: 'organize'; album: AlbumView }
   | { type: 'existing'; album: Album }
   | { type: 'trash' }
@@ -16,6 +17,10 @@ export type Panel =
   | { type: 'photo'; photo: Photo }
   | { type: 'pick'; files?: File[] }
   | { type: 'upload'; album: Album; files?: File[]; fromCover?: boolean }
+
+export function isProfileChild(type?: string) {
+  return type === 'settings' || type === 'trash' || type === 'account'
+}
 
 export const phase = ref<'connecting' | 'login' | 'library' | 'offline'>('connecting')
 const emptyProfile = (): Profile => ({

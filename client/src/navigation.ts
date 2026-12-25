@@ -8,6 +8,7 @@ import {
   index,
   panel,
   panelBusy,
+  isProfileChild,
   editing,
   grid,
   viewing,
@@ -73,7 +74,7 @@ function capture(): Page {
 }
 function level(page: Page) {
   if (page.dialog === 'settingsPin') return 6
-  if (page.dialog === 'settings') return 5
+  if (isProfileChild(page.dialog)) return 5
   return page.dialog ? 4 : page.crop ? 3 : page.viewer ? 2 : page.album ? 1 : 0
 }
 function write(page: Page, push = false) {
@@ -116,7 +117,7 @@ function sync() {
   if (to > from) {
     if (page.viewer && !old.viewer) active.page.selected = page.selected
     // A protection change can remove the private album underneath both dialogs.
-    if (page.dialog === 'settings' && !old.dialog) enter({ ...page, dialog: 'profile' })
+    if (isProfileChild(page.dialog) && !old.dialog) enter({ ...page, dialog: 'profile' })
     enter(page)
   } else write(page)
 }
@@ -147,8 +148,7 @@ function restoreDialog(type?: Page['dialog']): Panel | undefined {
       if (!unlocked.value) return { type: 'profile' }
       return { type: type === 'settingsPin' ? 'pin' : 'settings' }
     case 'profile':
-    case 'username':
-    case 'password':
+    case 'account':
     case 'trash':
     case 'logout':
     case 'create':
@@ -178,7 +178,7 @@ async function restore(entry: Entry) {
   active = entry
   const page = entry.page
   if (
-    (page.dialog === 'settings' || page.dialog === 'settingsPin' || page.dialog === 'profile') &&
+    (isProfileChild(page.dialog) || page.dialog === 'settingsPin' || page.dialog === 'profile') &&
     page.album &&
     !albums.value.some((a) => a.id === page.album)
   ) {
