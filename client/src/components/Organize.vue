@@ -56,6 +56,7 @@ const targetPrivate = computed(() =>
 )
 const exposing = computed(() => album.isPrivate && targetPrivate.value === false)
 const submitButton = ref<HTMLButtonElement>()
+const cancelDelete = ref<HTMLButtonElement>()
 const disabled = computed(() => {
   if (busy.value) return true
   if (action.value === 'rename') return !rename.value.trim() || rename.value.trim() === album.name
@@ -129,7 +130,10 @@ async function submit() {
       if (removing.value) plan.value = await api.removal(album.id, ids.value, action.value === 'delete')
       if (scope !== panel.value) return
       confirm.value = true
-      void nextTick(() => submitButton.value?.scrollIntoView({ block: 'nearest' }))
+      void nextTick(() => {
+        if (cancelDelete.value) cancelDelete.value.focus()
+        else submitButton.value?.scrollIntoView({ block: 'nearest' })
+      })
       return
     }
     const { added, forgetIds } = await api.organize(album.id, command())
@@ -163,8 +167,7 @@ async function submit() {
 }
 </script>
 <template>
-  <div class="organizer">
-    <h3>整理「{{ album.name }}」</h3>
+  <div class="organizer" :class="{ deletePrompt: confirm && action === 'delete' }">
     <label class="fieldName"
       >操作
       <select class="noteField credential" v-model="action" :disabled="busy">
@@ -296,6 +299,15 @@ async function submit() {
         <p class="error" role="alert" v-if="error">{{ error }}</p>
         <button type="submit" ref="submitButton" class="primary" :disabled="disabled">
           {{ busy ? '处理中…' : (confirm ? '确认' : '') + actions[action] }}
+        </button>
+        <button
+          v-if="confirm && action === 'delete'"
+          ref="cancelDelete"
+          type="button"
+          class="textAction"
+          @click="confirm = false"
+        >
+          取消
         </button>
       </fieldset>
     </form>

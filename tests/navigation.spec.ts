@@ -134,7 +134,7 @@ test('private settings require private access and return through the profile', a
   await expect(profile).toBeVisible()
   await expect(entry).toHaveCount(0)
   await expect(profile).not.toContainText('私密')
-  await button(page, '关闭').click()
+  await button(page, '个人中心').click()
   await unlock(page)
   await button(page, '个人中心').click()
   await expect(profile.locator('.accountMenu button')).toHaveText([
@@ -183,7 +183,7 @@ test('private settings require private access and return through the profile', a
   await button(page, '个人中心').click()
   await expect(profile).toBeVisible()
   await expect(entry).toHaveCount(0)
-  await button(page, '关闭').click()
+  await button(page, '个人中心').click()
   await unlock(page)
   await button(page, '个人中心').click()
   await entry.click()

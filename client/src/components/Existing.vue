@@ -98,7 +98,6 @@ async function save() {
 </script>
 <template>
   <div class="organizer">
-    <h3>添加到「{{ album.name }}」</h3>
     <fieldset :disabled="busy">
       <label class="fieldName"
         >从相册选择

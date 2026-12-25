@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { TRASH_DAYS, type TrashItem } from '../../../shared/model'
 import { albums, panel, libraryChanged, refresh, unlocked } from '../library'
 import { api, message } from '../api'
@@ -15,6 +15,7 @@ const selected = ref(new Set<string>())
 const privateOnly = ref(false)
 const targetId = ref('')
 const confirm = ref(false)
+const cancelDelete = ref<HTMLButtonElement>()
 const now = ref(Date.now())
 const live = computed(() => entries.value.filter((item) => item.expiresAt > now.value))
 const hasPrivate = computed(() => unlocked.value && live.value.some((item) => item.isPrivate))
@@ -90,6 +91,7 @@ async function apply(purge: boolean) {
   if (busy.value || !chosen.value.length) return
   if (purge && !confirm.value) {
     confirm.value = true
+    void nextTick(() => cancelDelete.value?.focus())
     return
   }
   const scope = panel.value
@@ -116,8 +118,7 @@ async function apply(purge: boolean) {
 }
 </script>
 <template>
-  <div class="organizer recent">
-    <h3>最近删除</h3>
+  <div class="organizer recent" :class="{ deletePrompt: confirm }">
     <p>照片在这里保留 {{ TRASH_DAYS }} 天，到期后将自动删除原图。</p>
     <p v-if="feedback" role="status" class="recentStatus">{{ feedback }}</p>
     <p v-if="loading" role="status">正在加载…</p>
@@ -156,7 +157,7 @@ async function apply(purge: boolean) {
             彻底删除 {{ chosen.length }} 张原图和备注？此操作无法撤销。
           </div>
           <div class="recentActions">
-            <button class="secondary" @click="confirm = false">取消</button>
+            <button ref="cancelDelete" class="secondary" @click="confirm = false">取消</button>
             <button class="primary" @click="apply(true)">确认彻底删除</button>
           </div>
         </template>

@@ -19,6 +19,7 @@ import {
 } from '../library'
 import { api, message } from '../api'
 import { trapTab } from '../focus'
+import { usePanelViewport } from '../panelViewport'
 import Icon from './Icon.vue'
 import Original from './Original.vue'
 import PrivacySettings from './PrivacySettings.vue'
@@ -51,6 +52,13 @@ const title = computed(
     })[panel.type],
 )
 const box = ref<HTMLElement>()
+const layer = ref<HTMLElement>()
+usePanelViewport(layer, panel.type === 'profile')
+const pageHeading = computed(() => {
+  if (panel.type === 'organize') return '整理「' + panel.album.name + '」'
+  if (panel.type === 'existing') return '添加到「' + panel.album.name + '」'
+  if (panel.type === 'trash') return title.value
+})
 const field = ref<HTMLInputElement | HTMLTextAreaElement>()
 const name = ref('')
 const note = ref(
@@ -93,7 +101,13 @@ onMounted(() => {
 onBeforeUnmount(() => {
   busy.value = false
   window.removeEventListener('keydown', keydown, true)
-  if (!active.value) void nextTick(() => prior?.focus({ preventScroll: true }))
+  if (!active.value) {
+    const fromProfile = panel.type === 'profile' || parentDialog.value
+    void nextTick(() => {
+      const trigger = fromProfile ? document.getElementById('profileTrigger') : prior
+      trigger?.focus({ preventScroll: true })
+    })
+  }
 })
 async function run() {
   if (busy.value) return
@@ -150,17 +164,19 @@ function digits(e: Event) {
 </script>
 <template>
   <div
+    ref="layer"
     class="modal"
-    :class="{ sheetMode: !['unlock', 'lock', 'logout'].includes(panel.type) }"
+    :class="{ profileMode: panel.type === 'profile', pageMode: pageHeading }"
     @pointerdown="keepPromptFocus"
     @click.self="!privatePrompt && close()"
   >
     <section
       class="pop"
+      :id="panel.type === 'profile' ? 'profileMenu' : undefined"
       :class="['pop-' + panel.type, { withBack: parentDialog }]"
       ref="box"
       role="dialog"
-      aria-modal="true"
+      :aria-modal="panel.type !== 'profile'"
       :aria-label="title"
     >
       <button
@@ -173,9 +189,19 @@ function digits(e: Event) {
       >
         <Icon name="back" />
       </button>
-      <button aria-label="关闭" class="dismiss" :disabled="busy" @click="close">
+      <button
+        v-if="panel.type !== 'profile'"
+        aria-label="关闭"
+        class="dismiss"
+        :disabled="busy"
+        @click="close"
+      >
         <Icon name="close" />
       </button>
+      <h3 v-if="pageHeading" class="pageHeading">{{ pageHeading }}</h3>
+      <div v-if="panel.type === 'profile'" class="identity">
+        <Icon name="person" /><strong>{{ profile.username }}</strong>
+      </div>
       <div class="details">
         <Upload
           v-if="panel.type === 'upload'"
@@ -194,17 +220,11 @@ function digits(e: Event) {
           v-model:busy="busy"
         />
         <template v-else-if="panel.type === 'profile'">
-          <h3>{{ title }}</h3>
-          <div class="identity">
-            <Icon name="person" /><strong>{{ profile.username }}</strong>
-          </div>
           <p v-if="panel.feedback" role="status" class="profileFeedback">{{ panel.feedback }}</p>
           <div class="accountMenu">
-            <button v-if="unlocked" @click="active = { type: 'settings' }">
-              私密设置<Icon name="back" />
-            </button>
-            <button @click="active = { type: 'trash' }">最近删除<Icon name="back" /></button>
-            <button @click="active = { type: 'account' }">修改账密<Icon name="back" /></button>
+            <button v-if="unlocked" @click="active = { type: 'settings' }">私密设置</button>
+            <button @click="active = { type: 'trash' }">最近删除</button>
+            <button @click="active = { type: 'account' }">修改账密</button>
             <button class="leave" @click="active = { type: 'logout' }">退出登录</button>
           </div>
         </template>

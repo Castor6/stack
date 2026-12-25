@@ -96,7 +96,7 @@ watch([viewing, panel], () => {
   <div class="journal">
     <Login v-if="phase !== 'library'" />
     <template v-else>
-      <div class="main" :inert="viewing || !!panel">
+      <div class="main" :inert="viewing || (!!panel && panel.type !== 'profile')">
         <header v-if="!mobile || !current" :class="mobile ? 'mast' : 'appBar'">
           <button class="word" aria-label="stack" @click="press">
             <img src="/stack.svg" draggable="false" alt="" />stack

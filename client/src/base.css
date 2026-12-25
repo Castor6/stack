@@ -246,9 +246,17 @@ textarea:focus-visible {
   }
 }
 .pop {
-  max-height: 94dvh;
-  overflow: auto !important;
+  max-height: min(94dvh, 100%);
+  overflow: auto;
   overscroll-behavior-y: contain;
+  scroll-padding-block: 10px;
+  animation: showPanel 150ms ease-out;
+}
+@keyframes showPanel {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
 }
 .pop p {
   overflow-wrap: anywhere;
@@ -260,7 +268,7 @@ textarea:focus-visible {
 }
 .pop .panelBack {
   position: absolute;
-  top: 22px;
+  top: 10px;
   left: 6px;
   width: 44px;
   height: 44px;
@@ -618,7 +626,7 @@ progress {
 }
 .journal textarea {
   resize: vertical;
-  max-height: 52dvh;
+  max-height: min(52dvh, max(56px, var(--panel-height, 100dvh) - 90px));
 }
 .journal .credential {
   font: 400 16px/1.45 var(--sans);
@@ -642,23 +650,77 @@ progress {
   margin-top: 8px;
   color: var(--dim);
 }
-.identity {
+.tools button[aria-expanded='true'] {
+  position: relative;
+  z-index: 19;
+  color: var(--rust);
+  background: #b3754b1c;
+}
+.modal.profileMode {
+  align-items: flex-start;
+  justify-content: flex-end;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  padding: max(env(safe-area-inset-top), var(--anchor-bottom) + 9px)
+    max(8px, env(safe-area-inset-right), var(--anchor-right)) max(12px, env(safe-area-inset-bottom))
+    max(12px, env(safe-area-inset-left));
+}
+.profileMode .pop-profile {
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+  width: min(100%, 268px);
+  border-radius: 15px;
+  box-shadow:
+    0 0 0 1px #69452322,
+    0 4px 12px #57311512,
+    0 16px 40px #57311529;
+  transform-origin: calc(100% - 22px) 0;
+}
+.pop-profile::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  right: 16px;
+  width: 12px;
+  height: 12px;
+  background: var(--paper);
+  transform: rotate(45deg);
+  box-shadow: -1px -1px #69452322;
+}
+.profileMode .pop .details {
+  padding: 0 10px 9px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: inherit;
+}
+.pop-profile .identity {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin: 20px 0;
+  gap: 11px;
+  padding: 14px 6px;
+  margin: 0 13px 5px;
+  flex: none;
+  border-bottom: 1px solid var(--edge);
   overflow-wrap: anywhere;
-  font: 500 18px var(--sans);
+  font: 500 16px var(--sans);
+}
+.identity strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 .identity svg {
-  width: 46px;
-  padding: 10px;
+  width: 36px;
+  padding: 8px;
   color: var(--rust);
   background: #f4e8d5;
   border-radius: 50%;
 }
-.pop .profileFeedback {
-  margin: 0 0 14px;
+.pop-profile .profileFeedback {
+  margin: 8px 10px;
   color: var(--rust);
 }
 .accountMenu button {
@@ -675,6 +737,31 @@ progress {
 .accountMenu svg {
   transform: rotate(180deg);
   color: var(--dim);
+}
+.pop-profile .accountMenu button {
+  min-height: 46px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+}
+.pop-profile .accountMenu .leave {
+  margin-top: 5px;
+  position: relative;
+}
+.pop-profile .leave::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  inset-inline: 3px;
+  border-top: 1px solid var(--edge);
+}
+.pop-profile .accountMenu button:is(:active, :focus-visible) {
+  background: #f7efdf;
+}
+@media (hover: hover) {
+  .pop-profile .accountMenu button:hover {
+    background: #f7efdf;
+  }
 }
 .protectionSwitch {
   display: flex;
