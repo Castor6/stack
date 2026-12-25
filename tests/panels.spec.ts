@@ -9,6 +9,7 @@ async function expectAnchored(page: Page) {
   const trigger = button(page, '个人中心')
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
   await expect(menu).toBeVisible()
+  expect(await menu.evaluate((el) => getComputedStyle(el, '::before').content)).toBe('none')
   await expect(menu.getByRole('heading')).toHaveCount(0)
   await expect(menu.getByRole('button', { name: '关闭', exact: true })).toHaveCount(0)
   await expect(menu.locator('.identity')).toContainText(account.username)
@@ -35,7 +36,7 @@ async function expectAnchored(page: Page) {
     .toBe(true)
 }
 
-test('the profile points at its trigger, follows resizing and restores focus and history', async ({
+test('the profile aligns with its trigger, follows resizing and restores focus and history', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
