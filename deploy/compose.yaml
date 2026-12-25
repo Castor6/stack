@@ -1,0 +1,37 @@
+name: stack
+services:
+  stack:
+    image: ${STACK_IMAGE:?Use a tested image reference}
+    pull_policy: never
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 5m30s
+    user: '${STACK_UID:?Set the data owner UID}:${STACK_GID:?Set the data owner GID}'
+    ports:
+      - '127.0.0.1:${STACK_PORT:-3210}:3210'
+    environment:
+      STACK_SECURE_COOKIE: 'true'
+      STACK_REQUIRE_LIBRARY: 'true'
+    volumes:
+      - type: bind
+        source: ${STACK_DB_DIR:?Set an absolute database path}
+        target: /data/db
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${STACK_PHOTO_DIR:?Set an absolute photo path}
+        target: /data/photos
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: local
+      options:
+        max-size: '10m'
+        max-file: '3'
