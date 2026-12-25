@@ -22,7 +22,8 @@ bash scripts/release-check.sh "$(git merge-base origin/main HEAD)" HEAD
 
 - 修改应用代码后，Agent 在本地运行 `npm test` 和 `npm run build`。构建已包含类型检查。
 - 保留 Playwright 供 Agent 按需复测。涉及界面或用户操作流程时，先构建，再选跑与改动相关的用例。日常开发无需跑全量 E2E。
-- 例如，修改菜单或弹窗后，可使用本机已安装的 Chrome 运行 `STACK_BROWSERS=chrome npm run test:e2e -- tests/panels.spec.ts`。
+- 本地运行 Playwright 时使用默认的 `chromium` 项目和 Chromium Headless Shell，避免打扰 macOS 程序坞。缺少对应版本时运行 `npx playwright install --only-shell chromium`。例如，修改菜单或弹窗后运行 `npm run test:e2e -- tests/panels.spec.ts`。
+- 仅在用户明确要求时才启动完整浏览器。日常复测排除会启动完整浏览器恢复标签页的 `tests/restore.spec.ts`，交付时说明因需要完整浏览器而未运行的相关用例。
 - 自动化测试使用临时数据库和照片目录，避免读写用户的真实相册。交付时说明已验证的流程和未覆盖的部分，用户在本地做最终的视觉和使用体验验收。
 
 ## GitHub Actions
