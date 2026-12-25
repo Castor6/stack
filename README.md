@@ -2,7 +2,7 @@
 
 一个人使用的相册网站。手机上可以把它添加到主屏幕，电脑上直接用浏览器打开同一个地址。Vue 3 与 Fastify 共用 TypeScript 数据定义，Vite 构建页面，SQLite 保存相册、备注、取景和账号信息。原图保存在服务器本地磁盘。
 
-[逐项验收记录与真机复测步骤](docs/acceptance.md) · [部署参数](.env.example) · [Caddy 示例](docs/Caddyfile.example)
+[逐项验收记录与真机复测步骤](docs/acceptance.md) · [部署参数](.env.example) · [Caddy 示例](docs/Caddyfile.example) · [版本与发布](docs/release.md)
 
 ## 本机运行
 

@@ -1,0 +1,60 @@
+name: Version Packages
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stack-delivery-${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    if: >-
+      github.repository == 'Castor6/stack' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.conclusion == 'success'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22.x'
+          cache: npm
+      - name: Only process changesets at the verified tip
+        id: plan
+        env:
+          COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ $(git rev-parse HEAD) == "$COMMIT" && $(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha) == "$COMMIT" ]] &&
+             git ls-files '.changeset/*.md' | grep -qv '^.changeset/README.md$'; then
+            echo "pending=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.plan.outputs.pending == 'true'
+        run: npm ci --ignore-scripts --no-fund --no-audit
+      - uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d
+        if: steps.plan.outputs.pending == 'true'
+        with:
+          github-token: ${{ secrets.CHANGESETS_TOKEN || github.token }}
+          branch: main
+          commitMode: github-api
+          version: npm run version-packages
+          title: Version Packages
+          commit: 'chore: version packages'
+          createGithubReleases: false
