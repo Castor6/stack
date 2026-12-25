@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { MIN_PASSWORD } from '../../../shared/model'
 import { profile, updateProfile, panel, notify, unlock, changePin } from '../library'
 import { api, message, RequestError } from '../api'
+import { mobile } from '../ui'
 
 const { kind, title } = defineProps<{ kind: 'account' | 'pin'; title: string }>()
 const busy = defineModel<boolean>('busy', { required: true })
@@ -65,7 +66,7 @@ async function save() {
     }
     error.value = message(e)
     password.value = ''
-    passwordField.value?.focus()
+    if (!mobile.value) passwordField.value?.focus()
   } finally {
     busy.value = false
   }

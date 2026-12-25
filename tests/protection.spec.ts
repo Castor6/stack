@@ -37,6 +37,7 @@ test('settings verify the password, sync with a second device, and revoke all pr
     await password.fill('incorrect')
     await button(first, '关闭保护').click()
     await expect(first.getByRole('alert')).toContainText('密码错误')
+    await expect(password).not.toBeFocused()
     await expect(toggle).toBeChecked()
     await expect(cover(other, name)).toHaveCount(0)
     await password.fill(account.password)
