@@ -364,7 +364,10 @@ test('incomplete last row, active drag cancellation and order changes from anoth
   }
 })
 
-test('repeated title clicks and backdrop keep private dialogs open', async ({ page }) => {
+test('repeated title clicks keep private dialogs open without selecting text or losing focus', async ({
+  page,
+  hasTouch,
+}) => {
   await login(page)
   const button = buttons(page)
   const title = page.locator('header .word')
@@ -373,9 +376,17 @@ test('repeated title clicks and backdrop keep private dialogs open', async ({ pa
     await page.mouse.click(x, y, { clickCount: 6 })
     const modal = page.getByRole('dialog', { name: label })
     await expect(modal).toBeVisible()
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('')
+    if (hasTouch) await page.touchscreen.tap(x, y)
     await page.mouse.click(3, 3)
     await expect(modal).toBeVisible()
+    await modal.getByRole('heading').click({ clickCount: 3, position: { x: 12, y: 10 } })
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('')
     if (label === '输入四位码') {
+      const field = modal.getByLabel('四位码', { exact: true })
+      await expect(field).toBeFocused()
+      await page.keyboard.type('01')
+      await expect(field).toHaveValue('01')
       await button('关闭').click()
       await expect(modal).toHaveCount(0)
       await unlock(page)

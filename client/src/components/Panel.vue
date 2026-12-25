@@ -60,6 +60,13 @@ const pin = ref('')
 const isPrivate = ref(unlocked.value && profile.value.protection)
 const error = ref('')
 const prior = document.activeElement as HTMLElement
+const privatePrompt = computed(() => ['pin', 'unlock', 'lock'].includes(panel.type))
+function keepPromptFocus(event: PointerEvent) {
+  // Extra clicks on the logo hit the backdrop once the prompt opens.
+  if (!privatePrompt.value) return
+  if (event.target === event.currentTarget || event.target instanceof HTMLHeadingElement)
+    event.preventDefault()
+}
 function close() {
   if (!busy.value) active.value = undefined
 }
@@ -141,7 +148,8 @@ function digits(e: Event) {
   <div
     class="modal"
     :class="{ sheetMode: !['unlock', 'lock', 'logout'].includes(panel.type) }"
-    @click.self="!['pin', 'unlock', 'lock'].includes(panel.type) && close()"
+    @pointerdown="keepPromptFocus"
+    @click.self="!privatePrompt && close()"
   >
     <section
       class="pop"
