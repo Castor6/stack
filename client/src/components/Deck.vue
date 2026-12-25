@@ -2,7 +2,7 @@
 import { computed, ref, shallowRef, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import type { AlbumView } from '../../../shared/model'
 import { index, viewing, panel } from '../library'
-import { clamp, mobile, reduced, wrap } from '../ui'
+import { atNavigationEdge, clamp, mobile, reduced, wrap } from '../ui'
 import Original from './Original.vue'
 
 const { album } = defineProps<{ album: AlbumView }>()
@@ -89,6 +89,7 @@ async function step(direction: number) {
 }
 
 function down(e: PointerEvent) {
+  if (e.pointerType === 'touch' && atNavigationEdge(e.clientX)) return
   if (busy || !e.isPrimary || e.button !== 0) return
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY, at: performance.now(), active: false }
   deck.value?.setPointerCapture(e.pointerId)

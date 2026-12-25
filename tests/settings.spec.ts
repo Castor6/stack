@@ -58,6 +58,7 @@ test('first login, hidden PIN settings, username, password and active session re
     }
     await savePin('0011')
     await button('个人中心').click()
+    await button('设置').click()
     await button('修改四位码').click()
     await savePin('0002')
     await triplet()

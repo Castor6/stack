@@ -188,14 +188,18 @@
   }
   .reader .return {
     justify-self: start;
-    font-size: 13px;
-    gap: 4px;
-    color: var(--rust);
+    color: #74432d;
     min-width: 44px;
+    min-height: 44px;
+    margin-left: -9px;
+    border-radius: 50%;
+  }
+  .reader .return:active {
+    background: #b3754b1c;
   }
   .reader .return svg {
-    width: 16px;
-    height: 16px;
+    width: 23px;
+    height: 23px;
   }
   .reader .mast .tools {
     justify-self: end;
@@ -1101,6 +1105,23 @@
     }
     .sheetMode .pop {
       border-radius: 16px;
+    }
+    .pop-settings .dismiss {
+      top: 10px;
+    }
+    .pop-settings .details {
+      padding-block: 10px;
+    }
+    .pop-settings .protectionSwitch {
+      min-height: 44px;
+      margin-top: 2px;
+    }
+    .pop-settings .protectionForm {
+      padding-top: 9px;
+      margin-top: 4px;
+    }
+    .pop-settings .protectionForm :is(p, .fieldName, .editFoot) {
+      margin-top: 8px;
     }
     .sheet,
     .framing {

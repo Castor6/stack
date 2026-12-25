@@ -73,8 +73,11 @@ export type AlbumEdit = { note: string } | { name: string } | { coverId: string 
 export interface Profile {
   username: string
   hasPin: boolean
+  protection: boolean
+  privacyRevision: number
 }
 export interface Session extends Profile {
+  privateKey?: string
   key: string
   expiresAt: number
 }

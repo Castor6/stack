@@ -81,6 +81,8 @@ export const api = {
     send<Profile>('/account', body, 'PATCH'),
   pin: (password: string, pin: string) => send<Profile>('/account/pin', { password, pin }, 'PUT'),
   logout: () => request('/logout', { method: 'POST' }),
+  protection: (enabled: boolean, password: string, pin?: string) =>
+    send<Session>('/account/protection', { enabled, password, pin }, 'PUT'),
   async unlock(pin: string) {
     const { token, key } = await send<Grant>('/unlock', { pin })
     grant = token

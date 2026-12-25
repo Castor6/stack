@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, nextTick } from 'vue'
-import { index, photo, panel, viewing } from '../library'
+import { index, photo, panel, viewing, editing } from '../library'
 import { date, size, reduced, wrap } from '../ui'
 import { trapTab } from '../focus'
 import { useGestures } from '../gestures'
@@ -14,7 +14,6 @@ import Crop from './Crop.vue'
 const { album } = defineProps<{ album: AlbumView }>()
 const sheet = ref<HTMLElement>()
 const stage = ref<HTMLElement>()
-const editing = ref(false)
 const info = ref(false)
 const notice = ref('')
 const closing = ref(false)
@@ -86,8 +85,7 @@ onBeforeUnmount(() => {
   <div class="viewer" v-if="photo">
     <div
       class="veil"
-      @pointerdown="!editing && $event.isPrimary && $event.button === 0 && close()"
-      @touchend.prevent
+      @click.self="!editing && close()"
       :style="{ opacity: closing ? 0 : Math.max(0.1, 1 - down / 500) }"
     ></div>
     <section

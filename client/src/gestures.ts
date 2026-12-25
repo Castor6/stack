@@ -1,5 +1,5 @@
 import { ref, watch, onMounted, onBeforeUnmount, type Ref } from 'vue'
-import { clamp, reduced } from './ui'
+import { atNavigationEdge, clamp, reduced } from './ui'
 import { index } from './library'
 
 type Point = { x: number; y: number }
@@ -83,6 +83,7 @@ export function useGestures(
     offset.value = { x: 0, y: 0 }
   }
   function start(e: PointerEvent) {
+    if (!fingers.size && e.pointerType === 'touch' && atNavigationEdge(e.clientX)) return
     const target = e.target as HTMLElement
     if (!stage.value || e.button !== 0 || fingers.size >= 2 || target.closest('button,.strip,.failed'))
       return

@@ -7,7 +7,6 @@ import {
   current,
   grid,
   home,
-  open,
   panel,
   phase,
   photoCount,
@@ -22,6 +21,7 @@ import {
   viewing,
 } from './library'
 import { mobile, date } from './ui'
+import { bindNavigation, openAlbum } from './navigation'
 import Login from './components/Login.vue'
 import Tools from './components/Tools.vue'
 import Icon from './components/Icon.vue'
@@ -36,7 +36,7 @@ const dragging = ref(false)
 let last = 0,
   hits = 0
 function press(event: MouseEvent) {
-  if (panel.value || viewing.value) return
+  if (panel.value || viewing.value || !profile.value.protection) return
   const now = event.timeStamp
   hits = now - last < 500 ? hits + 1 : 1
   last = now
@@ -52,6 +52,7 @@ function drop(event: DragEvent) {
   requestUpload(Array.from(event.dataTransfer.files))
 }
 onMounted(() => {
+  bindNavigation()
   bindLifecycle()
   void boot()
   document.addEventListener('pointerdown', (event) => {
@@ -121,7 +122,7 @@ watch([viewing, panel], () => {
                 :aria-label="
                   (album.isPrivate ? '私密相册，' : '') + album.name + '，' + album.count + ' 张'
                 "
-                @click="open(album)"
+                @click="openAlbum(album)"
               />
               <span class="sleeve">
                 <Original v-if="album.cover" :photo="album.cover" lazy />

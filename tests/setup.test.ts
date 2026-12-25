@@ -43,7 +43,9 @@ test('initialization requires an explicit reset, rotates cache keys and preserve
     payload: { name: '日出', note: '初夏', isPrivate: true },
   })
   assert.equal(album.statusCode, 200)
+  owner.prepare('UPDATE owner SET protection=0').run()
   await configure(owner, replacement, true)
+  assert.equal(owner.prepare('SELECT protection FROM owner').get()?.protection, 1)
   const denied = await app.inject({
     url: '/api/albums',
     headers: { cookie: first.cookie, 'x-stack-grant': grant.token },

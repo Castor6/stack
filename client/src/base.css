@@ -248,7 +248,7 @@ textarea:focus-visible {
 .pop {
   max-height: 94dvh;
   overflow: auto !important;
-  overscroll-behavior: contain;
+  overscroll-behavior-y: contain;
 }
 .pop p {
   overflow-wrap: anywhere;
@@ -485,7 +485,6 @@ progress {
   grid-auto-columns: calc((100% - (var(--n) - 1) * var(--spacing)) / var(--n));
   overflow-x: auto;
   overflow-y: hidden;
-  overscroll-behavior-x: contain;
   scrollbar-width: none;
   touch-action: pan-x;
   scroll-snap-type: x proximity;
@@ -654,6 +653,62 @@ progress {
   transform: rotate(180deg);
   color: var(--dim);
 }
+.protectionSwitch {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 52px;
+  margin-top: 12px;
+  font: 600 16px var(--sans);
+}
+.switchTrack {
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  width: 46px;
+  height: 28px;
+  background: #a49789;
+  border-radius: 20px;
+  transition: background 150ms;
+}
+.switchTrack::after {
+  content: '';
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px #42261338;
+  transition: transform 150ms;
+}
+.protectionSwitch[aria-checked='true'] .switchTrack {
+  background: var(--rust);
+}
+.protectionSwitch[aria-checked='true'] .switchTrack::after {
+  transform: translateX(18px);
+}
+.privacySettings .accountMenu,
+.protectionForm {
+  margin-top: 18px;
+}
+.privacySettings .protectionForm {
+  padding-top: 16px;
+  border-top: 1px solid var(--edge);
+}
+.privacySettings .editFoot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+}
+.privacySettings .editFoot button {
+  margin: 0;
+  padding-inline: 16px;
+  width: auto;
+  min-height: 44px;
+}
+.privacySettings .protectionResult {
+  color: var(--rust);
+}
 .organizer fieldset {
   border: 0;
   margin: 0;
@@ -748,7 +803,7 @@ progress {
   margin: 12px 0 0;
   max-height: min(46dvh, 440px);
   overflow: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior-y: contain;
 }
 .recentList button {
   display: flex;

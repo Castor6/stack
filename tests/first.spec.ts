@@ -33,7 +33,11 @@ test('first drop keeps its files through creation and cannot change the selected
       .setInputFiles({ name: 'third.jpeg', mimeType: 'image/jpeg', buffer: await fixture() })
     await page.getByRole('button', { name: '完成' }).click()
     await expect(page.locator('.number')).toHaveText('1 / 3')
+    const link = page.url()
     await page.reload()
+    await expect(page.locator('.number')).toHaveText('1 / 3')
+    await expect(page).toHaveURL(link)
+    await page.locator('.return').click()
     await loaded(cover(page, '春分').locator('img'))
     await expect(cover(page, '春分')).toContainText('3 张')
   } finally {

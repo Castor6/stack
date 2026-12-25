@@ -6,6 +6,7 @@ import {
   profile,
   home,
   panel as active,
+  panelBusy as busy,
   lock,
   unlock,
   unlocked,
@@ -19,6 +20,7 @@ import { api, message } from '../api'
 import { trapTab } from '../focus'
 import Icon from './Icon.vue'
 import Original from './Original.vue'
+import PrivacySettings from './PrivacySettings.vue'
 import AccountSettings from './AccountSettings.vue'
 import Organize from './Organize.vue'
 import Upload from './Upload.vue'
@@ -30,6 +32,7 @@ const title = computed(
   () =>
     ({
       profile: '个人中心',
+      settings: '设置',
       username: '修改账号',
       password: '修改登录密码',
       pin: profile.value.hasPin ? '修改四位码' : '设置四位码',
@@ -54,8 +57,7 @@ const note = ref(
   panel.type === 'album' ? panel.album.note : panel.type === 'photo' ? panel.photo.note : '',
 )
 const pin = ref('')
-const isPrivate = ref(unlocked.value)
-const busy = ref(false)
+const isPrivate = ref(unlocked.value && profile.value.protection)
 const error = ref('')
 const prior = document.activeElement as HTMLElement
 function close() {
@@ -78,6 +80,7 @@ onMounted(() => {
   )?.focus({ preventScroll: true })
 })
 onBeforeUnmount(() => {
+  busy.value = false
   window.removeEventListener('keydown', keydown, true)
   if (!active.value) void nextTick(() => prior?.focus({ preventScroll: true }))
 })
@@ -161,6 +164,7 @@ function digits(e: Event) {
         <Organize v-else-if="panel.type === 'organize'" :album="panel.album" v-model:busy="busy" />
         <Existing v-else-if="panel.type === 'existing'" :album="panel.album" v-model:busy="busy" />
         <Recent v-else-if="panel.type === 'trash'" v-model:busy="busy" />
+        <PrivacySettings v-else-if="panel.type === 'settings'" v-model:busy="busy" />
         <AccountSettings
           v-else-if="panel.type === 'username' || panel.type === 'password' || panel.type === 'pin'"
           :kind="panel.type"
@@ -174,11 +178,9 @@ function digits(e: Event) {
           </div>
           <div class="accountMenu">
             <button @click="active = { type: 'trash' }">最近删除<Icon name="back" /></button>
+            <button @click="active = { type: 'settings' }">设置<Icon name="back" /></button>
             <button @click="active = { type: 'username' }">修改账号<Icon name="back" /></button>
             <button @click="active = { type: 'password' }">修改登录密码<Icon name="back" /></button>
-            <button v-if="unlocked" @click="active = { type: 'pin' }">
-              修改四位码<Icon name="back" />
-            </button>
             <button class="leave" @click="active = { type: 'logout' }">退出登录</button>
           </div>
         </template>

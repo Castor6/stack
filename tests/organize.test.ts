@@ -37,7 +37,12 @@ test('legacy album migration preserves order, cover, edits and old owner on ever
       )
       assert.equal(library.byUpload('u2', 'a', true)?.position, 0.77)
       assert.deepEqual(library.list(false), [])
-      assert.equal(db.prepare('SELECT initial FROM owner').get()?.initial, 0)
+      const owner = db.prepare('SELECT * FROM owner').get()!
+      assert.equal(owner.initial, 0)
+      assert.equal(owner.protection, 1)
+      assert.equal(owner.privacyRevision, 0)
+      assert.equal(owner.pin, 'pin')
+      assert.equal(owner.privateKey, 'private')
       assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [])
     } finally {
       db.close()

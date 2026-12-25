@@ -3,6 +3,7 @@ import { onMounted, onBeforeUnmount, ref, computed } from 'vue'
 import type { Photo } from '../../../shared/model'
 import { api, message } from '../api'
 import { replacePhoto, libraryChanged } from '../library'
+import { atNavigationEdge } from '../ui'
 import { trapTab } from '../focus'
 import Icon from './Icon.vue'
 import Original from './Original.vue'
@@ -30,6 +31,7 @@ function set(value: number) {
   draft.value = Math.max(0, Math.min(1, value))
 }
 function begin(e: PointerEvent) {
+  if (e.pointerType === 'touch' && atNavigationEdge(e.clientX)) return
   if (busy.value || e.button !== 0 || !e.isPrimary) return
   drag = { id: e.pointerId, start: vertical ? e.clientY : e.clientX, initial: draft.value }
   ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)

@@ -326,3 +326,43 @@ test('split, move and merge require access to both albums and confirmation befor
   assert.equal(library.list(true, b.id).length, 0)
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [])
 })
+
+test('account protection also governs original files, private trash, restoration and purging', async (t) => {
+  const { album, add, library, call, bytes, trash } = await environment(t)
+  const a = album('原图和回收记录', true)
+  const kept = add(a),
+    removed = add(a)
+  library.organize(a.id, { action: 'remove', photoIds: [removed.id], lastIds: [removed.id] }, true)
+  const entry = trash.list(true)[0]
+  const original = 'photos/' + kept.id + '/original?v=' + kept.version
+  const discarded = 'trash/' + entry.entryId + '/original?v=' + removed.version
+  const toggle = async (enabled: boolean) => {
+    const result = await call(
+      'account/protection',
+      { enabled, password: account.password },
+      false,
+      'PUT',
+    )
+    assert.equal(result.statusCode, 200)
+  }
+  const hidden = async () => {
+    assert.equal((await call(original)).statusCode, 404)
+    assert.deepEqual((await call('trash')).json(), [])
+    assert.equal((await call(discarded)).statusCode, 404)
+    const body = { entryIds: [entry.entryId] }
+    assert.equal((await call('trash/restore', body)).statusCode, 404)
+    assert.equal((await call('trash/purge', { ...body, permanent: true })).statusCode, 404)
+  }
+  await hidden()
+  await toggle(false)
+  assert.deepEqual((await call(original)).rawPayload, bytes)
+  assert.equal((await call('trash')).json()[0].entryId, entry.entryId)
+  assert.deepEqual((await call(discarded)).rawPayload, bytes)
+  await toggle(true)
+  await hidden()
+  await toggle(false)
+  assert.equal((await call('trash/restore', { entryIds: [entry.entryId] })).json().restored, 1)
+  assert.equal((await call('albums/' + a.id)).json().count, 2)
+  await toggle(true)
+  assert.equal((await call('photos/' + removed.id + '/original?v=' + removed.version)).statusCode, 404)
+})

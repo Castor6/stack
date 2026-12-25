@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { atNavigationEdge } from '../ui'
 import { panel, saveOrder, savingOrder, viewing } from '../library'
 
 const { items } = defineProps<{ items: { id: string }[] }>()
@@ -207,7 +208,7 @@ function touchStart(e: TouchEvent) {
   if (e.touches.length !== 1) return cancel()
   ignoreClick = false
   const point = e.touches[0]
-  start(e, point, point.identifier, true)
+  if (!atNavigationEdge(point.clientX)) start(e, point, point.identifier, true)
 }
 function slide(e: TouchEvent) {
   if (!press?.touch) return

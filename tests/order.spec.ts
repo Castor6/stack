@@ -174,16 +174,20 @@ test.describe('long press ordering', () => {
     await touch.up()
     if (browserName === 'chromium') {
       await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0)
-      await page.evaluate(async () => {
-        let stable = 0,
-          previous = scrollY
-        while (stable < 5) {
-          await new Promise(requestAnimationFrame)
-          stable = previous === scrollY ? stable + 1 : 0
-          previous = scrollY
-        }
-        window.scrollTo(0, 0)
-      })
+      // A compositor fling can continue after the main thread observes a few idle frames.
+      await expect
+        .poll(() =>
+          page.evaluate(async () => {
+            window.scrollTo(0, 0)
+            for (let i = 0; i < 5; i++) {
+              await new Promise(requestAnimationFrame)
+              if (scrollY !== 0) return false
+            }
+            return true
+          }),
+        )
+        .toBe(true)
+      await expect(cells.first()).toBeInViewport({ ratio: 1 })
     }
     await expect(page.locator('.orderLifted')).toHaveCount(0)
     await expect(button('撤销')).toHaveCount(0)

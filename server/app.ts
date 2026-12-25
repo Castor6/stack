@@ -4,6 +4,7 @@ import multipart from '@fastify/multipart'
 import serve from '@fastify/static'
 import { createReadStream, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { PassThrough } from 'node:stream'
 import { z } from 'zod'
 import { MAX_FILE_BYTES, TYPES, NAME_LIMIT, type Photo } from '../shared/model.js'
 import {
@@ -16,6 +17,7 @@ import {
   newPassword,
   accountChange,
   pinChange,
+  protectionChange,
 } from './auth.js'
 import { config, type Config } from './config.js'
 import { Library, openDatabase } from './db.js'
@@ -167,7 +169,47 @@ export async function buildApp(options: Config = config(), web = true) {
     return result
   })
   app.patch('/api/account', async (req) => auth.changeAccount(req, accountChange.parse(req.body)))
-  app.put('/api/account/pin', async (req) => auth.changePin(req, pinChange.parse(req.body)))
+  // Only a revision number crosses the event stream. Each page obtains its own access via /session.
+  const listeners = new Map<PassThrough, FastifyRequest>()
+  function publishPrivacy(heartbeat = false) {
+    for (const [stream, request] of listeners) {
+      try {
+        const { privacyRevision } = auth.access(request)
+        stream.write(heartbeat ? ': keepalive\n\n' : 'data: ' + privacyRevision + '\n\n')
+      } catch {
+        stream.end()
+        listeners.delete(stream)
+      }
+    }
+  }
+  const heartbeat = setInterval(() => publishPrivacy(true), 25_000)
+  heartbeat.unref()
+  app.addHook('preClose', async () => {
+    clearInterval(heartbeat)
+    for (const stream of listeners.keys()) stream.end()
+    listeners.clear()
+  })
+  app.get('/api/account/events', async (req, reply) => {
+    const { privacyRevision } = auth.access(req)
+    const stream = new PassThrough()
+    listeners.set(stream, req)
+    reply.raw.once('close', () => {
+      listeners.delete(stream)
+      stream.destroy()
+    })
+    stream.write('data: ' + privacyRevision + '\n\n')
+    return reply.header('X-Accel-Buffering', 'no').type('text/event-stream').send(stream)
+  })
+  app.put('/api/account/pin', async (req) => {
+    const profile = await auth.changePin(req, pinChange.parse(req.body))
+    publishPrivacy()
+    return profile
+  })
+  app.put('/api/account/protection', async (req) => {
+    const session = await auth.changeProtection(req, protectionChange.parse(req.body))
+    publishPrivacy()
+    return session
+  })
   app.get('/api/session', async (req) => (req.cookies[COOKIE] ? auth.session(req) : null))
   app.post('/api/logout', async (req, reply) => {
     auth.logout(req)
@@ -253,12 +295,15 @@ export async function buildApp(options: Config = config(), web = true) {
   app.get('/api/trash/:id/original', async (req, reply) =>
     original(req, reply, trash.item(idOf(req), unlocked(req))),
   )
-  if (web)
+  if (web) {
     await app.register(serve, {
       root: resolve('dist/client'),
       cacheControl: false,
       etag: false,
       lastModified: false,
     })
+    for (const path of ['/settings', '/album/:albumId', '/album/:albumId/photo/:photoId'])
+      app.get(path, (_, reply) => reply.sendFile('index.html'))
+  }
   return app
 }

@@ -25,7 +25,8 @@ export function openDatabase(directory: string) {
         CREATE TABLE IF NOT EXISTS owner (
           id INTEGER PRIMARY KEY CHECK(id=1), username TEXT NOT NULL, password TEXT NOT NULL,
           pin TEXT NOT NULL, normalKey TEXT NOT NULL, privateKey TEXT NOT NULL,
-          initial INTEGER NOT NULL DEFAULT 0
+          initial INTEGER NOT NULL DEFAULT 0, protection INTEGER NOT NULL DEFAULT 1 CHECK(protection IN (0,1)),
+          privacyRevision INTEGER NOT NULL DEFAULT 0
         ) STRICT;
         CREATE TABLE IF NOT EXISTS sessions (
           digest TEXT PRIMARY KEY, expiresAt INTEGER NOT NULL
@@ -38,13 +39,15 @@ export function openDatabase(directory: string) {
           isPrivate INTEGER NOT NULL CHECK (isPrivate IN (0,1)), createdAt INTEGER NOT NULL
         ) STRICT;
       `)
-      if (
-        !db
-          .prepare('PRAGMA table_info(owner)')
-          .all()
-          .some((c) => c.name === 'initial')
-      )
+      const ownerColumns = db.prepare('PRAGMA table_info(owner)').all()
+      if (!ownerColumns.some((c) => c.name === 'initial'))
         db.exec('ALTER TABLE owner ADD COLUMN initial INTEGER NOT NULL DEFAULT 0')
+      if (!ownerColumns.some((c) => c.name === 'protection'))
+        db.exec(
+          'ALTER TABLE owner ADD COLUMN protection INTEGER NOT NULL DEFAULT 1 CHECK(protection IN (0,1))',
+        )
+      if (!ownerColumns.some((c) => c.name === 'privacyRevision'))
+        db.exec('ALTER TABLE owner ADD COLUMN privacyRevision INTEGER NOT NULL DEFAULT 0')
       const legacy = db
         .prepare('PRAGMA table_info(photos)')
         .all()

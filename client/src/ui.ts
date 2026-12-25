@@ -22,3 +22,8 @@ export function size(bytes: number) {
       ? Math.ceil(bytes / 1024) + ' kB'
       : (bytes / 1048576).toFixed(1) + ' MB'
 }
+
+// Leave edge swipes to the browser on touch devices, including standalone web apps.
+export function atNavigationEdge(x: number) {
+  return x <= 20 || x >= innerWidth - 20
+}

@@ -6,7 +6,7 @@ import { flush, forget } from './originals'
 import { useKey } from './cipher'
 
 export type Panel =
-  | { type: 'unlock' | 'lock' | 'logout' | 'profile' | 'username' | 'password' | 'pin' }
+  | { type: 'unlock' | 'lock' | 'logout' | 'profile' | 'username' | 'password' | 'pin' | 'settings' }
   | { type: 'organize'; album: AlbumView }
   | { type: 'existing'; album: Album }
   | { type: 'trash' }
@@ -15,10 +15,19 @@ export type Panel =
   | { type: 'album'; album: Album }
   | { type: 'photo'; photo: Photo }
   | { type: 'pick'; files?: File[] }
-  | { type: 'upload'; album: Album; files?: File[] }
+  | { type: 'upload'; album: Album; files?: File[]; fromCover?: boolean }
 
 export const phase = ref<'connecting' | 'login' | 'library' | 'offline'>('connecting')
-export const profile = ref<Profile>({ username: '', hasPin: false })
+const emptyProfile = (): Profile => ({
+  username: '',
+  hasPin: false,
+  protection: true,
+  privacyRevision: 0,
+})
+export const profile = ref<Profile>(emptyProfile())
+export const ready = ref(false)
+export const editing = ref(false)
+export const panelBusy = ref(false)
 export const unlocked = ref(false)
 export const albums = ref<Album[]>([])
 const normalCount = ref(0)
@@ -64,10 +73,8 @@ if (channel)
       expiry = data.expiresAt
       scheduleExpiry()
     }
-    if (data?.profile) {
+    if (data?.profile && data.profile.privacyRevision === profile.value.privacyRevision)
       profile.value = data.profile
-      if (data.lock && unlocked.value) lock()
-    }
   }
 
 export function libraryChanged(removed: Photo[] = []) {
@@ -77,8 +84,108 @@ export function libraryChanged(removed: Photo[] = []) {
 
 export function updateProfile(next: Profile, relock = false) {
   profile.value = next
-  channel?.postMessage({ profile: next, lock: relock })
-  if (relock && unlocked.value) lock()
+  channel?.postMessage({ profile: next })
+  if (relock && unlocked.value && next.protection) lock()
+}
+
+let events: EventSource | undefined
+function observeProtection() {
+  events?.close()
+  if (phase.value !== 'library' || typeof EventSource === 'undefined') return
+  const source = new EventSource('/api/account/events')
+  events = source
+  source.onmessage = (e) => {
+    if (events === source && Number(e.data) !== profile.value.privacyRevision) void syncProtection(true)
+  }
+}
+
+// Keep a normal album and any unfinished public note in place across a policy change.
+function discardPrivateAccess(local = false) {
+  const album = current.value
+  const dialog = panel.value
+  const keepNote =
+    (dialog?.type === 'photo' && !dialog.photo.isPrivate) ||
+    (dialog?.type === 'album' && !dialog.album.isPrivate)
+  const position = {
+    y: scrollY,
+    index: index.value,
+    grid: grid.value,
+    viewing: viewing.value,
+    editing: editing.value,
+  }
+  reset(false, false)
+  if (!album?.isPrivate) {
+    current.value = album
+    index.value = position.index
+    grid.value = position.grid
+    viewing.value = position.viewing
+    editing.value = position.editing
+    window.scrollTo(0, position.y)
+  }
+  if (keepNote || (local && dialog?.type === 'settings')) panel.value = dialog
+}
+
+// The stream reports a revision, never a grant or a private cache key. On a remote
+// change discard the old access before waiting for any more network responses.
+async function syncProtection(changed = false) {
+  if (phase.value !== 'library') return
+  if (changed) discardPrivateAccess()
+  const scope = generation
+  try {
+    const session = await api.session()
+    if (scope !== generation) return
+    if (!session) return reset(true, false)
+    if (changed || session.privacyRevision !== profile.value.privacyRevision) {
+      if (!changed) discardPrivateAccess()
+      await applyProtection(session)
+    } else {
+      if (!document.hidden) document.documentElement.classList.remove('curtained')
+      await refresh()
+    }
+  } catch (error) {
+    if (generation !== scope) return
+    if (document.documentElement.classList.contains('curtained')) {
+      reset(true, false, true)
+      phase.value = 'offline'
+    } else problem.value = message(error)
+  }
+}
+
+function setProfile({ username, hasPin, protection, privacyRevision }: Profile) {
+  profile.value = { username, hasPin, protection, privacyRevision }
+}
+
+async function applyProtection(session: Session) {
+  const scope = generation
+  if (session.privateKey) await useKey(true, session.privateKey, () => scope === generation)
+  if (scope !== generation) return
+  setProfile(session)
+  unlocked.value = !session.protection
+  await refresh()
+}
+
+export async function changeProtection(enabled: boolean, password: string, pin?: string) {
+  const scope = generation
+  events?.close()
+  events = undefined
+  try {
+    const session = await api.protection(enabled, password, pin)
+    if (scope !== generation) return
+    discardPrivateAccess(true)
+    await applyProtection(session)
+  } finally {
+    observeProtection()
+  }
+}
+
+export async function changePin(password: string, pin: string) {
+  events?.close()
+  events = undefined
+  try {
+    return await api.pin(password, pin)
+  } finally {
+    observeProtection()
+  }
 }
 
 let renewing = false
@@ -117,17 +224,18 @@ function scheduleExpiry() {
   else timer = window.setTimeout(scheduleExpiry, Math.min(remaining, 2_000_000_000))
 }
 
-function reset(all = false, notify = true) {
+function reset(all = false, notify = true, leaving = false) {
   generation++
   revision++
   clearTimeout(refreshTimer)
   revoke(notify)
-  viewing.value = false
+  editing.value = viewing.value = false
   panel.value = undefined
   current.value = undefined
   index.value = 0
   grid.value = false
   unlocked.value = false
+  document.documentElement.classList.remove('curtained')
   problem.value = ''
   clearNotice()
   savingOrder.value = false
@@ -138,7 +246,11 @@ function reset(all = false, notify = true) {
   flush(all)
   if (all) {
     clearTimeout(timer)
-    profile.value = { username: '', hasPin: false }
+    if (!leaving && phase.value === 'library') history.replaceState(null, '', '/')
+    ready.value = false
+    events?.close()
+    events = undefined
+    profile.value = emptyProfile()
     phase.value = 'login'
   }
   window.scrollTo(0, 0)
@@ -148,13 +260,20 @@ async function enter(session: Session, scope: number) {
   if (generation !== scope) return
   await useKey(false, session.key, () => scope === generation)
   if (generation !== scope) return
+  if (session.privateKey) await useKey(true, session.privateKey, () => scope === generation)
+  if (generation !== scope) return
   phase.value = 'library'
-  profile.value = { username: session.username, hasPin: session.hasPin }
+  setProfile(session)
+  unlocked.value = !session.protection
   expiry = session.expiresAt
   retryAt = 0
   void activity()
   scheduleExpiry()
   await refresh()
+  if (generation === scope) {
+    ready.value = true
+    observeProtection()
+  }
 }
 
 export async function boot() {
@@ -188,10 +307,12 @@ export async function unlock(pin: string) {
   await useKey(true, key, () => scope === generation)
   if (scope !== generation) return
   unlocked.value = true
-  panel.value = undefined
+  const previous = panel.value
   await refresh()
+  if (generation === scope && panel.value === previous) panel.value = undefined
 }
 export function lock() {
+  if (!profile.value.protection) return
   reset()
   void refresh()
 }
@@ -213,8 +334,13 @@ function reconcilePanel(next: Album[], details?: AlbumView) {
     panel.value = undefined
 }
 
+let opening: { rev: number; refresh?: boolean } | undefined
 export async function refresh() {
   if (phase.value !== 'library') return
+  if (opening?.rev === revision) {
+    opening.refresh = true
+    return
+  }
   if (savingOrder.value) {
     refreshAfterOrder = true
     return
@@ -236,7 +362,7 @@ export async function refresh() {
     if (details && current.value?.id === details.id) {
       if (!details.count) return home()
       const selected = details.photos.findIndex((p) => p.id === photo.value?.id)
-      if (selected < 0) viewing.value = false
+      if (selected < 0) editing.value = viewing.value = false
       index.value = selected < 0 ? Math.min(index.value, details.count - 1) : selected
       current.value = details
     }
@@ -249,34 +375,39 @@ export async function refresh() {
     if (rev === revision) problem.value = message(error)
   }
 }
-export async function open(album: Album) {
+export async function loadAlbum(album: Album, homeY: number) {
+  const rev = ++revision
   if (!album.count) {
-    panel.value = { type: 'upload', album }
+    panel.value = { type: 'upload', album, fromCover: true }
     return
   }
-  const rev = ++revision
+  opening = { rev }
   try {
     const result = await api.album(album.id)
     if (rev !== revision || panel.value) return
     if (!result.count) {
-      panel.value = { type: 'upload', album: result }
+      panel.value = { type: 'upload', album: result, fromCover: true }
       return
     }
-    beforeHome = window.scrollY
+    beforeHome = homeY
     current.value = result
     index.value = 0
     grid.value = false
     problem.value = ''
-    await nextTick()
-    window.scrollTo(0, 0)
   } catch (error) {
     if (rev === revision) problem.value = message(error)
+  } finally {
+    if (opening?.rev === rev) {
+      const deferred = opening.refresh
+      opening = undefined
+      if (deferred && rev === revision) void refresh()
+    }
   }
 }
 export function home(atTop = false) {
   revision++
   current.value = undefined
-  viewing.value = grid.value = false
+  editing.value = viewing.value = grid.value = false
   index.value = 0
   problem.value = ''
   void nextTick(() => window.scrollTo(0, atTop ? 0 : beforeHome))
@@ -385,29 +516,31 @@ export function bindLifecycle() {
   for (const name of ['pointerdown', 'keydown', 'wheel'])
     window.addEventListener(name, activity, { passive: true, capture: true })
   window.addEventListener('stack:expired', () => reset(true, false))
-  window.addEventListener('stack:locked', () => reset(false, false))
+  window.addEventListener('stack:locked', () => void syncProtection(true))
   window.addEventListener('pagehide', () => {
     document.documentElement.classList.add('suspended')
-    reset(true)
+    reset(true, true, true)
   })
   window.addEventListener('pageshow', (event) => {
     if (event.persisted) {
-      reset(true)
+      reset(true, true, true)
       void boot()
     }
     document.documentElement.classList.remove('suspended')
     if (!document.hidden) document.documentElement.classList.remove('curtained')
   })
   function resume() {
-    if (phase.value !== 'library' || document.hidden) return
+    if (!ready.value || phase.value !== 'library' || document.hidden) return
     if (expiry <= Date.now()) return reset(true)
     void activity()
     clearTimeout(refreshTimer)
-    refreshTimer = window.setTimeout(() => void refresh(), 120)
+    if (document.documentElement.classList.contains('curtained')) void syncProtection()
+    else refreshTimer = window.setTimeout(() => void syncProtection(), 120)
   }
   window.addEventListener('focus', resume)
   document.addEventListener('visibilitychange', () => {
-    document.documentElement.classList.toggle('curtained', document.hidden && unlocked.value)
+    // A suspended tab may have missed a remote lock. Check access before revealing it.
+    if (document.hidden && unlocked.value) document.documentElement.classList.add('curtained')
     resume()
   })
   window.addEventListener('online', () => (phase.value === 'offline' ? void boot() : resume()))

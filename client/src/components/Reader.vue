@@ -31,6 +31,7 @@ watch(viewing, async (visible) => {
   if (!el) return
   el.focus({ preventScroll: true })
   if (grid.value) {
+    el.scrollIntoView({ block: 'nearest' })
     returned.value = photo.value?.id
     if (!reduced.matches)
       el.animate(
@@ -48,7 +49,7 @@ watch(viewing, async (visible) => {
     <div :class="mobile ? 'readerTop' : 'readerTools'">
       <div :class="mobile ? 'mast' : 'plain'">
         <button class="return" aria-label="返回全部相册" @click="home()">
-          <Icon name="back" />{{ mobile ? '相册' : '全部相册' }}
+          <Icon name="back" /><span v-if="!mobile">全部相册</span>
         </button>
         <h2 v-if="mobile">{{ album.name }}</h2>
         <Tools v-if="mobile" />

@@ -40,6 +40,13 @@ test('multi-touch pinch, pan, swipe, wrap and dismiss', async ({ page, browserNa
     await Promise.all(el.getAnimations().map((a) => a.finished))
   })
   const p = await center(window)
+  // A swipe starting at the screen edge belongs to the OS, even over a photo.
+  for (const x of [8, 382]) {
+    await send('touchStart', [{ ...p, x }])
+    for (let i = 1; i <= 8; i++) await send('touchMove', [{ ...p, x: x + (x === 8 ? 15 : -15) * i }])
+    await send('touchEnd', [])
+    await expect(page.locator('.sheet-count')).toHaveText('1 / 4')
+  }
   async function pinch(from: number, to: number) {
     const points = (d: number) => [
       { id: 1, x: p.x - d, y: p.y },

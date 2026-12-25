@@ -23,6 +23,12 @@ export const accountChange = z.union([
 ])
 export const pinChange = z.strictObject({ password: loginSchema.shape.password, pin: pinSchema })
 
+export const protectionChange = z.strictObject({
+  password: loginSchema.shape.password,
+  enabled: z.boolean(),
+  pin: pinSchema.optional(),
+})
+
 function derive(value: string, salt: string): Promise<Buffer> {
   return new Promise((resolve, reject) =>
     scrypt(value, salt, 32, { N: 131072, r: 8, p: 1, maxmem: 192 * 1024 * 1024 }, (error, key) =>
@@ -63,7 +69,8 @@ async function writeOwner(
     db.prepare(
       `INSERT INTO owner(id,username,password,pin,normalKey,privateKey,initial) VALUES(1,?,?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET username=excluded.username,password=excluded.password,pin=excluded.pin,
-        normalKey=excluded.normalKey,privateKey=excluded.privateKey,initial=excluded.initial`,
+        normalKey=excluded.normalKey,privateKey=excluded.privateKey,initial=excluded.initial,
+        protection=1,privacyRevision=owner.privacyRevision+1`,
     ).run(
       username,
       passwordHash,
@@ -85,6 +92,8 @@ export async function initialize(db: DatabaseSync) {
 
 type Account = {
   initial: number
+  protection: number
+  privacyRevision: number
   username: string
   password: string
   pin: string
@@ -167,8 +176,18 @@ export class Auth {
   }
 
   private profile(): Profile {
-    const { username, pin } = this.owner()
-    return { username, hasPin: !!pin }
+    const { username, pin, protection, privacyRevision } = this.owner()
+    return { username, hasPin: !!pin, protection: !!protection, privacyRevision }
+  }
+
+  private sessionData(expiresAt: number) {
+    const account = this.owner()
+    return {
+      expiresAt,
+      key: account.normalKey,
+      ...this.profile(),
+      ...(!account.protection ? { privateKey: account.privateKey } : {}),
+    }
   }
 
   async login(username: string, password: string, replacement?: string) {
@@ -186,7 +205,7 @@ export class Auth {
       expiresAt = Date.now() + SESSION_MS
     this.db.prepare('DELETE FROM sessions WHERE expiresAt<=?').run(Date.now())
     this.db.prepare('INSERT INTO sessions VALUES(?,?)').run(digest(token), expiresAt)
-    return { token, key: account.normalKey, expiresAt, ...this.profile() }
+    return { token, ...this.sessionData(expiresAt) }
   }
 
   async changeAccount(req: FastifyRequest, input: z.infer<typeof accountChange>) {
@@ -216,29 +235,58 @@ export class Auth {
     const access = this.access(req)
     if (owner.pin && !access.unlocked) throw new ApiError(403, '请先解锁')
     const changed = this.db
-      .prepare('UPDATE owner SET pin=? WHERE pin=? AND password=?')
-      .run(next, owner.pin, owner.password)
+      .prepare(
+        'UPDATE owner SET pin=?, privacyRevision=privacyRevision+1 WHERE pin=? AND password=? AND privacyRevision=?',
+      )
+      .run(next, owner.pin, owner.password, owner.privacyRevision)
     if (!changed.changes) throw new ApiError(409, '账号已更新，请重试')
     this.db.prepare("DELETE FROM attempts WHERE kind='pin'").run()
     this.grants.clear()
     return this.profile()
   }
 
+  async changeProtection(req: FastifyRequest, input: z.infer<typeof protectionChange>) {
+    this.access(req)
+    const owner = await this.verify('login', input.password, this.owner().username)
+    if (!!owner.protection === input.enabled) throw new ApiError(409, '保护设置已更新，请刷新')
+    const needsPin = input.enabled && !owner.pin
+    if (needsPin && !input.pin) throw new ApiError(400, '请先设置四位码')
+    if (!needsPin && input.pin) throw new ApiError(400, '请单独修改四位码')
+    const pin = input.pin ? await hash(input.pin) : owner.pin
+    const { expiresAt } = this.access(req)
+    const result = this.db
+      .prepare(
+        'UPDATE owner SET protection=?, pin=?, privacyRevision=privacyRevision+1 WHERE privacyRevision=? AND password=?',
+      )
+      .run(+input.enabled, pin, owner.privacyRevision, owner.password)
+    if (!result.changes) throw new ApiError(409, '保护设置已更新，请刷新')
+    this.grants.clear()
+    return this.sessionData(expiresAt)
+  }
+
   access(req: FastifyRequest) {
     const session = digest(req.cookies[COOKIE] ?? '')
     const row = this.db
-      .prepare('SELECT expiresAt FROM sessions WHERE digest=? AND expiresAt>?')
+      .prepare(
+        'SELECT s.expiresAt,o.protection,o.privacyRevision FROM sessions s JOIN owner o ON o.id=1 WHERE s.digest=? AND s.expiresAt>?',
+      )
       .get(session, Date.now())
     if (!row) throw new ApiError(401, '请重新登录')
     const id = req.headers['x-stack-grant']
     const grant = typeof id === 'string' ? this.grants.get(id) : undefined
     if (id !== undefined && (grant?.session !== session || grant.expiresAt <= Date.now()))
       throw new ApiError(403, '页面授权已失效')
-    return { session, expiresAt: Number(row.expiresAt), unlocked: !!grant }
+    return {
+      session,
+      expiresAt: Number(row.expiresAt),
+      unlocked: !!grant || !row.protection,
+      protection: !!row.protection,
+      privacyRevision: Number(row.privacyRevision),
+    }
   }
 
   session(req: FastifyRequest) {
-    return { expiresAt: this.access(req).expiresAt, key: this.owner().normalKey, ...this.profile() }
+    return this.sessionData(this.access(req).expiresAt)
   }
 
   renew(req: FastifyRequest) {
@@ -252,9 +300,11 @@ export class Auth {
   }
 
   async unlock(req: FastifyRequest, pin: string) {
-    this.access(req)
+    const before = this.access(req)
+    if (!before.protection) throw new ApiError(409, '私密保护已关闭')
     const { privateKey: key } = await this.verify('pin', pin)
-    const { session, expiresAt } = this.access(req)
+    const { session, expiresAt, privacyRevision } = this.access(req)
+    if (privacyRevision !== before.privacyRevision) throw new ApiError(409, '保护设置已更新，请重新解锁')
     for (const [k, g] of this.grants) if (g.expiresAt <= Date.now()) this.grants.delete(k)
     const token = random()
     this.grants.set(token, { session, expiresAt })

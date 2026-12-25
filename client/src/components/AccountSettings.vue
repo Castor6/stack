@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { MIN_PASSWORD } from '../../../shared/model'
-import { profile, updateProfile, panel, notify, unlock } from '../library'
+import { profile, updateProfile, panel, notify, unlock, changePin } from '../library'
 import { api, message, RequestError } from '../api'
 
 const { kind, title } = defineProps<{ kind: 'username' | 'password' | 'pin'; title: string }>()
@@ -26,7 +26,7 @@ async function save() {
   try {
     const next =
       kind === 'pin'
-        ? await api.pin(password.value, replacement.value)
+        ? await changePin(password.value, replacement.value)
         : await api.account(
             kind === 'username'
               ? { password: password.value, username: username.value }
@@ -34,7 +34,9 @@ async function save() {
           )
     if (panel.value !== scope) return
     updateProfile(next, kind === 'pin')
-    if (firstPin) {
+    if (kind === 'pin' && !next.protection) {
+      panel.value = { type: 'settings' }
+    } else if (firstPin) {
       try {
         await unlock(replacement.value)
       } catch {
@@ -66,9 +68,11 @@ async function save() {
 
     <p v-if="kind === 'pin'">
       {{
-        profile.hasPin
-          ? '保存后，所有设备都需要重新解锁私密相册。'
-          : '四位码只用于解锁私密相册，可以用 0 开头。'
+        !profile.protection
+          ? '重新开启私密保护后，使用新四位码解锁。'
+          : profile.hasPin
+            ? '保存后，所有设备都需要重新解锁私密相册。'
+            : '四位码只用于解锁私密相册，可以用 0 开头。'
       }}
     </p>
     <p v-else>保存后，其他设备需要重新登录。</p>
