@@ -37,7 +37,7 @@ export function usePanelViewport(layer: Ref<HTMLElement | undefined>, profile: b
       return
     const details = field.closest<HTMLElement>('.details')!
     const scroller =
-      details.scrollHeight > details.clientHeight ? details : field.closest<HTMLElement>('.pop')!
+      getComputedStyle(details).overflowY === 'auto' ? details : field.closest<HTMLElement>('.pop')!
     const bounds = scroller.getBoundingClientRect()
     const rect = field.getBoundingClientRect()
     if (rect.top < bounds.top + 8) scroller.scrollTop += rect.top - bounds.top - 8

@@ -292,7 +292,7 @@ function digits(e: Event) {
               >相册备注（选填）<textarea
                 :readonly="busy"
                 class="noteField"
-                rows="2"
+                :rows="mobile ? 7 : 2"
                 v-model="note"
                 placeholder="写下这段回忆…"
                 aria-label="相册备注"
