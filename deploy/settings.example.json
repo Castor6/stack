@@ -10,5 +10,9 @@
   "uid": 1001,
   "gid": 1001,
   "repository": "ghcr.io/castor6/stack",
+  "repositories": {
+    "ghcr": "ghcr.io/castor6/stack",
+    "acr": "registry.example.com/namespace/stack"
+  },
   "keep": 3
 }
