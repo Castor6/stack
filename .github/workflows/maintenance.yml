@@ -1,6 +1,11 @@
 name: Extended checks
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .github/workflows/maintenance.yml
   workflow_dispatch:
   schedule:
     - cron: '23 3 * * 1'
@@ -11,6 +16,7 @@ permissions:
 
 jobs:
   compatibility:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
