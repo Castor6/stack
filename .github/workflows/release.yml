@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: stack-delivery-${{ github.workflow }}
+  group: stack-registry-delivery
   cancel-in-progress: false
 
 jobs:
@@ -55,16 +55,22 @@ jobs:
     if: needs.plan.outputs.sha != ''
     uses: ./.github/workflows/maintenance.yml
 
-  publish:
+  candidate:
     needs: [plan, extended]
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 40
     permissions:
-      contents: write
-      packages: write
+      contents: read
+      actions: read
+      packages: read
+      statuses: write
+    outputs:
+      version: ${{ steps.version.outputs.number }}
+      digest: ${{ steps.image.outputs.digest }}
+      artifact: ${{ steps.restore.outputs.artifact || steps.upload.outputs.artifact-id }}
+      source_run: ${{ steps.restore.outputs.run_id || github.run_id }}
     env:
       SHA: ${{ needs.plan.outputs.sha }}
-      IMAGE: ghcr.io/castor6/stack
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -76,15 +82,38 @@ jobs:
           node-version: '22.x'
           cache: npm
       - name: Recompute the release tree
+        id: version
         run: |
           VERSION_PR=true bash scripts/release-check.sh "$SHA^" "$SHA"
           version=$(node -p 'require("./package.json").version')
           [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "VERSION=$version" >> "$GITHUB_ENV"
-      - name: Prepare immutable image and exercise upgrade and rollback
+          echo "number=$version" >> "$GITHUB_OUTPUT"
+      - name: Check the tested candidate receipt
+        id: restore
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/publish-image.sh prepare
+        run: python3 scripts/registry.py restore
+      - if: steps.restore.outputs.artifact != ''
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.restore.outputs.run_id }}
+          artifact-ids: ${{ steps.restore.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/stack-release/candidate
+      - name: Install registry transport
+        run: sudo apt-get update && sudo apt-get install -y skopeo
+      - name: Reuse the tested image or build once and test installation, upgrade and restore
+        id: image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESTORED_DIGEST: ${{ steps.restore.outputs.digest }}
+          ACR_REGISTRY: ${{ vars.ACR_REGISTRY }}
+          ACR_IMAGE: ${{ vars.ACR_IMAGE }}
+          ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
+          ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
+        run: python3 scripts/registry.py candidate
       - name: Install image scanner
         id: grype
         uses: anchore/scan-action/download-grype@27805bf3b4e84b4a5c980df22ed233c00390a439
@@ -94,7 +123,111 @@ jobs:
         env:
           GRYPE: ${{ steps.grype.outputs.cmd }}
         run: '"$GRYPE" stack:candidate --only-fixed --fail-on critical'
-      - name: Publish the verified image and release
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: steps.restore.outputs.artifact == ''
+        id: upload
+        with:
+          name: stack-candidate-${{ env.SHA }}
+          path: ${{ runner.temp }}/stack-release/candidate
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
+          overwrite: true
+      - name: Record the tested digest before publishing any tags
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/publish-image.sh publish
+          DIGEST: ${{ steps.image.outputs.digest }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+        run: python3 scripts/registry.py record
+
+  stage_ghcr:
+    needs: [plan, candidate]
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    uses: ./.github/workflows/registry-channel.yml
+    with:
+      channel: ghcr
+      phase: stage
+      sha: ${{ needs.plan.outputs.sha }}
+      version: ${{ needs.candidate.outputs.version }}
+      digest: ${{ needs.candidate.outputs.digest }}
+      artifact: ${{ needs.candidate.outputs.artifact }}
+      source_run: ${{ needs.candidate.outputs.source_run }}
+
+  stage_acr:
+    needs: [plan, candidate]
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/registry-channel.yml
+    with:
+      channel: acr
+      phase: stage
+      sha: ${{ needs.plan.outputs.sha }}
+      version: ${{ needs.candidate.outputs.version }}
+      digest: ${{ needs.candidate.outputs.digest }}
+      artifact: ${{ needs.candidate.outputs.artifact }}
+      source_run: ${{ needs.candidate.outputs.source_run }}
+    secrets:
+      ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
+      ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
+
+  release:
+    needs: [plan, candidate, stage_acr, stage_ghcr]
+    if: >-
+      !cancelled() && needs.candidate.result == 'success' &&
+      (needs.stage_acr.result == 'success' || needs.stage_ghcr.result == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - name: Publish the release only after at least one matching registry result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          VERSION: ${{ needs.candidate.outputs.version }}
+          DIGEST: ${{ needs.candidate.outputs.digest }}
+          GHCR_RESULT: ${{ needs.stage_ghcr.outputs.digest }}
+          ACR_RESULT: ${{ needs.stage_acr.outputs.digest }}
+        run: python3 scripts/registry.py finalize
+
+  promote_ghcr:
+    needs: [plan, candidate, stage_ghcr, release]
+    if: >-
+      !cancelled() && needs.release.result == 'success' && needs.stage_ghcr.result == 'success'
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    uses: ./.github/workflows/registry-channel.yml
+    with:
+      channel: ghcr
+      phase: promote
+      sha: ${{ needs.plan.outputs.sha }}
+      version: ${{ needs.candidate.outputs.version }}
+      digest: ${{ needs.candidate.outputs.digest }}
+
+  promote_acr:
+    needs: [plan, candidate, stage_acr, release]
+    if: >-
+      !cancelled() && needs.release.result == 'success' && needs.stage_acr.result == 'success'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/registry-channel.yml
+    with:
+      channel: acr
+      phase: promote
+      sha: ${{ needs.plan.outputs.sha }}
+      version: ${{ needs.candidate.outputs.version }}
+      digest: ${{ needs.candidate.outputs.digest }}
+    secrets:
+      ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
+      ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}

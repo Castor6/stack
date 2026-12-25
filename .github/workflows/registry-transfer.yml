@@ -1,0 +1,52 @@
+name: Copy Published Image
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published version without v, for example 1.0.1
+        type: string
+        required: true
+      channel:
+        description: Destination registry
+        type: choice
+        options: [acr, ghcr]
+        required: true
+      advance_stable:
+        description: Also publish stable (latest release only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: stack-registry-delivery
+  cancel-in-progress: false
+
+jobs:
+  transfer:
+    if: github.repository == 'Castor6/stack' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y skopeo
+      - name: Copy an existing release by digest without rebuilding
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACR_REGISTRY: ${{ vars.ACR_REGISTRY }}
+          ACR_IMAGE: ${{ vars.ACR_IMAGE }}
+          ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
+          ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
+          VERSION: ${{ inputs.version }}
+          CHANNEL: ${{ inputs.channel }}
+          ADVANCE: ${{ inputs.advance_stable }}
+        run: |
+          args=(--channel "$CHANNEL" --version "$VERSION")
+          if [[ "$ADVANCE" == true ]]; then args+=(--advance-stable); fi
+          python3 scripts/registry.py transfer "${args[@]}"

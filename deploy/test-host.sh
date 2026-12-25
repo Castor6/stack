@@ -5,23 +5,49 @@ work=$(mktemp -d "$RUNNER_TEMP/stack-host.XXXXXXXX")
 mkdir -p "$work"/{data/db,data/photos,state,backups}
 openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=127.0.0.1 -addext 'subjectAltName=IP:127.0.0.1' \
   -keyout "$work/key.pem" -out "$work/cert.pem" -days 1 2>/dev/null
-docker build -t stack:host-test .
+docker build -t stack:host-test \
+  --label org.opencontainers.image.source=https://github.com/Castor6/stack \
+  --label org.opencontainers.image.version=1.0.1 \
+  --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
+registry=$(docker run -d --rm -p 127.0.0.1:15050:5000 \
+  -v "$work/cert.pem:/cert.pem:ro" -v "$work/key.pem:/key.pem:ro" \
+  -e REGISTRY_HTTP_TLS_CERTIFICATE=/cert.pem -e REGISTRY_HTTP_TLS_KEY=/key.pem registry:2.8.3)
+trap 'docker stop "$registry" >/dev/null' EXIT
+curl -fsS --retry 5 --retry-connrefused --cacert "$work/cert.pem" https://127.0.0.1:15050/v2/
 cd deploy
-WORK="$work" python3 - <<'PY'
+WORK="$work" SSL_CERT_FILE="$work/cert.pem" PYTHONPATH=../scripts python3 - <<'PY'
 import json, os, subprocess, time
 from pathlib import Path
-from update import Updater, library, read
+from unittest.mock import patch
+import registry
+from update import Updater, library, read, save
 
 work = Path(os.environ["WORK"])
+repos = {k: f"127.0.0.1:15050/{k}/stack" for k in ("ghcr", "acr")}
+folder = work / "image"
+registry.export_image("stack:host-test", folder)
+source = "dir:" + str(folder)
+expected = registry.image_identity(registry.inspect(source))
+assert expected["commit"] == subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()
+registry.immutable(repos["ghcr"], expected, source)
+with patch.object(registry, "published", return_value=expected), \
+     patch.object(registry, "require_latest"), patch.object(registry, "login", side_effect=repos.__getitem__):
+    registry.promote(repos["ghcr"], expected)
+    registry.transfer("acr", expected["version"], True)
+    registry.transfer("ghcr", expected["version"], False)
+    baseline = registry.fetch(expected, work)
+    registry.run("skopeo", "copy", baseline, "docker-daemon:stack:baseline")
+for repo in repos.values():
+    registry.verify("docker://"+repo+":stable", expected)
+
 cfg = json.loads(Path("settings.example.json").read_text())
 cfg.update(ip="127.0.0.1", data=str(work/"data"), backup=str(work/"backups"),
            key=str(work/"key.pem"), cert=str(work/"cert.pem"), ca=str(work/"cert.pem"),
+           repository=repos["ghcr"], repositories=repos,
            uid=os.getuid(), gid=os.getgid(), port=13211, public_port=13444)
-host = Updater(cfg, work/"state", Path.cwd())
-image = {"ref":"stack:host-test","id":subprocess.check_output(
-    ["docker","image","inspect","--format","{{.Id}}","stack:host-test"],text=True).strip(),
-    "commit":"test", "version":"1.0.1"}
-host.pull = lambda: image
+settings = work / "settings.json"
+save(settings, cfg)
+host = Updater(cfg, work/"state", Path.cwd(), settings)
 site = host.nginx().replace("/var/lib/stack-update/", str(host.state)+"/")
 conf = work / "nginx.conf"
 conf.write_text("""daemon off;
@@ -44,13 +70,23 @@ try:
     assert proc.poll() is None
     os.umask(0o077)
     host.run(True,True)
-    assert read(host.current) == image
+    image = read(host.current)
+    assert image["ref"] == repos["ghcr"] + "@" + expected["digest"]
     assert (host.state/"initial-password").stat().st_mode & 0o077 == 0
-    host.run()
+    cid = host.compose(image, "ps", "-q", "stack")
+    assert host.switch_channel("acr", dry_run=True)["same_running_image"]
+    assert read(settings) == cfg
+    for channel in ("acr", "ghcr"):
+        assert host.switch_channel(channel)["same_running_image"]
+        assert read(settings)["repository"] == repos[channel]
+        host = Updater(read(settings), work/"state", Path.cwd(), settings)
+        host.run()
+        assert host.compose(image, "ps", "-q", "stack") == cid
+        assert not host.snapshots()
     assert library(host.root)[-1] == {}
-    print("Bootstrap, maintenance gate, mount verification and HTTPS succeeded")
+    print("Dual-registry copy, bootstrap, TLS and round-trip source switches without restart succeeded")
 finally:
     proc.terminate()
     proc.wait(timeout=10)
-    host.compose(image, "down", "--timeout", "10")
+    host.compose({"ref":"stack:host-test"}, "down", "--timeout", "10")
 PY

@@ -15,7 +15,10 @@ import uuid
 
 APP = Path("/opt/stack")
 STATE = Path("/var/lib/stack-update")
+SETTINGS = Path("/etc/stack/settings.json")
 SOURCE = "https://github.com/Castor6/stack"
+REPOSITORY = re.compile(r"[a-z0-9][a-z0-9.-]*(?::[0-9]+)?(?:/[a-z0-9]+(?:[._-]+[a-z0-9]+)*)+")
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
 
 def require(ok, message):
@@ -52,6 +55,22 @@ def version(text):
     require(re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", text),
             "Expected a stable release")
     return tuple(map(int, text.split(".")))
+
+
+def image_digest(image):
+    repo, sep, digest = image["ref"].partition("@")
+    require(sep and REPOSITORY.fullmatch(repo) and DIGEST.fullmatch(digest), "Invalid image reference")
+    return digest
+
+
+def same_image(current, target):
+    """Registry names may change, but every immutable identity field must agree."""
+    same = image_digest(current) == image_digest(target)
+    require(same == (current["id"] == target["id"]), "Image ID and manifest disagree")
+    if same:
+        require((current["version"], current["commit"]) == (target["version"], target["commit"]),
+                "Image metadata changed")
+    return same
 
 
 def library(root):
@@ -97,11 +116,18 @@ def check_copy(live, backup):
 
 
 class Updater:
-    def __init__(self, cfg, state=STATE, app=APP):
-        self.cfg, self.state, self.app = cfg, state, app
+    def __init__(self, cfg, state=STATE, app=APP, config_path=None):
+        self.cfg, self.state, self.app, self.config_path = cfg, state, app, config_path
         self.root, self.backup = Path(cfg["data"]), Path(cfg["backup"])
         self.repo = cfg["repository"]
-        require(re.fullmatch(r"[a-z0-9][a-z0-9.-]*(?::[0-9]+)?/[a-z0-9._/-]+", self.repo), "Bad registry")
+        self.repositories = cfg.get("repositories", {})
+        require(isinstance(self.repo, str) and REPOSITORY.fullmatch(self.repo), "Bad registry")
+        require(isinstance(self.repositories, dict), "Invalid channels")
+        if self.repositories:
+            require(set(self.repositories) == {"acr", "ghcr"}
+                    and all(isinstance(r, str) and REPOSITORY.fullmatch(r) for r in self.repositories.values())
+                    and len(set(self.repositories.values())) == 2
+                    and self.repo in self.repositories.values(), "Invalid channels")
         require(1 <= cfg["keep"] <= 20 and min(cfg["uid"], cfg["gid"]) > 0, "Invalid settings")
         for p in (self.root, self.backup, state, app):
             require(p.is_absolute() and p == p.resolve() and len(p.parts) >= 3, "Unsafe host path")
@@ -130,9 +156,11 @@ class Updater:
         return shell("docker", "compose", "--env-file", "/dev/null", "-p", "stack",
                      "-f", self.app / "compose.yaml", *args, env=env)
 
-    def pull(self):
-        tag = self.repo + ":stable"
-        shell("docker", "pull", tag)
+    def pull(self, repository=None):
+        repository = repository or self.repo
+        require(repository == self.repo or repository in self.repositories.values(), "Unknown repository")
+        tag = repository + ":stable"
+        result = shell("docker", "pull", tag, timeout=1200)
         info = json.loads(shell("docker", "image", "inspect", tag))[0]
         labels = info["Config"]["Labels"]
         require(info["Os"] == "linux" and info["Architecture"] == "amd64"
@@ -141,9 +169,67 @@ class Updater:
         number = labels["org.opencontainers.image.version"]
         version(number)
         require(re.fullmatch("[a-f0-9]{40}", commit), "Invalid revision")
-        ref = next(r for r in info["RepoDigests"] if r.startswith(self.repo + "@sha256:"))
-        require(re.fullmatch("[a-f0-9]{64}", ref.split("@sha256:")[1]), "Invalid digest")
+        require(DIGEST.fullmatch(info["Id"]), "Invalid Docker image ID")
+        refs = {r for r in info["RepoDigests"] if r.startswith(repository + "@")}
+        remote_digest = re.search(r"^Digest: (sha256:[0-9a-f]{64})$", result, re.M)
+        if remote_digest:
+            refs &= {repository + "@" + remote_digest[1]}
+        require(len(refs) == 1, "Missing or ambiguous repository digest")
+        ref = refs.pop()
+        image_digest({"ref": ref})
         return dict(ref=ref, id=info["Id"], version=number, commit=commit)
+
+    def check_candidate(self, previous, candidate):
+        if same_image(previous, candidate):
+            return True
+        require(version(candidate["version"]) > version(previous["version"]), "Refusing downgrade or replacement")
+        if self.failed.exists():
+            failed = read(self.failed)
+            require(image_digest(failed) != image_digest(candidate) and failed["id"] != candidate["id"],
+                    "Rejected candidate")
+        return False
+
+    def channel(self):
+        return next((key for key, value in self.repositories.items() if value == self.repo), "custom")
+
+    def status(self):
+        image = read(self.current)
+        result = dict(channel=self.channel(), repository=self.repo, channels=sorted(self.repositories),
+                      deployed=image, maintenance=self.marker.exists(), pending=self.pending.exists(),
+                      last_failed=read(self.failed) if self.failed.exists() else None)
+        try:
+            self.verify_running(image)
+            self.proxy(result["maintenance"])
+        except Exception:
+            print(json.dumps(dict(result, running_verified=False)))
+            raise
+        print(json.dumps(dict(result, running_verified=True)))
+
+    def switch_channel(self, channel, dry_run=False):
+        require(channel in self.repositories, "Unknown channel")
+        require(not self.pending.exists() and not self.marker.exists(), "Deployment in progress")
+        require(self.config_path and self.config_path.is_file() and not self.config_path.is_symlink(),
+                "Missing or unsafe configuration")
+        previous = read(self.current)
+        target = self.repositories[channel]
+        candidate = self.pull(target)
+        self.verify_running(previous)
+        self.proxy(False)
+        same = self.check_candidate(previous, candidate)
+        changed = target != self.repo and not dry_run
+        result = dict(previous_channel=self.channel(), target_channel=channel, same_running_image=same,
+                      version=candidate["version"], digest=image_digest(candidate), dry_run=dry_run,
+                      source_changed=changed, application_updated=False)
+        if changed:
+            require(read(self.config_path) == self.cfg and read(self.current) == previous
+                    and not self.pending.exists() and not self.marker.exists(), "State changed during switch")
+            backup = self.state / ("config-before-switch-" + str(time.time_ns()) + ".json")
+            save(backup, self.cfg)
+            updated = dict(self.cfg, repository=target)
+            save(self.config_path, updated)
+            self.cfg, self.repo = updated, target
+            result["config_backup"] = str(backup)
+        return result
 
     def verify_running(self, image):
         container = self.compose(image, "ps", "-q", "stack")
@@ -287,11 +373,9 @@ class Updater:
         previous = read(self.current)
         self.verify_running(previous)
         self.remove_used_password()
-        if candidate["ref"] == previous["ref"]:
+        if self.check_candidate(previous, candidate):
             self.proxy(False)
             return
-        require(version(candidate["version"]) > version(previous["version"]), "Refusing downgrade or replacement")
-        require(not self.failed.exists() or read(self.failed)["ref"] != candidate["ref"], "Rejected candidate")
         self.space()
         key = str(time.time_ns()) + "-" + uuid.uuid4().hex[:8]
         tx = dict(previous=previous, candidate=candidate, backup=key, phase="stopping")
@@ -327,18 +411,30 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     for option in ("init", "bootstrap", "nginx", "recover", "status"):
         mode.add_argument("--" + option, action="store_true")
+    mode.add_argument("--switch-channel", choices=("acr", "ghcr"))
+    parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
-    updater = Updater(read(Path("/etc/stack/settings.json")))
+    if args.dry_run and not args.switch_channel:
+        parser.error("--dry-run requires --switch-channel")
     with (STATE / "update.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # Load the selected repository only after acquiring the shared lock.
+        deadline = time.monotonic() + (20 if args.status or args.switch_channel else 0)
+        while True:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise SystemExit("Stack updater is busy. Retry after the current operation finishes.")
+                time.sleep(0.5)
+        updater = Updater(read(SETTINGS), config_path=SETTINGS)
         if args.nginx:
             print(updater.nginx(), end="")
         elif args.recover:
             updater.rollback(read(updater.pending))
         elif args.status:
-            image = read(updater.current)
-            print(image, "maintenance:", updater.marker.exists(), "pending:", updater.pending.exists())
-            updater.verify_running(image)
-            updater.proxy(updater.marker.exists())
+            updater.status()
+        elif args.switch_channel:
+            print(json.dumps(updater.switch_channel(args.switch_channel, args.dry_run)))
         else:
             updater.run(args.init or args.bootstrap, args.bootstrap)

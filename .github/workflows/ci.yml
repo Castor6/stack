@@ -66,11 +66,12 @@ jobs:
           docker compose config -q
           docker build -t stack:ci .
           bash scripts/smoke.sh stack:ci
-      - name: Test the host updater with Nginx, TLS, rsync and a disposable library
+      - name: Test registry publishing, source switching, Nginx, TLS and recovery with disposable data
         run: |
           sudo apt-get update
-          sudo apt-get install -y nginx rsync
+          sudo apt-get install -y nginx rsync skopeo
           python3 -m unittest discover -s deploy -p 'test_*.py' -v
+          python3 -m unittest discover -s scripts -p 'test_*.py' -v
           bash deploy/test-host.sh
 
   infrastructure:

@@ -1,0 +1,73 @@
+name: Publish one registry channel
+
+on:
+  workflow_call:
+    inputs:
+      phase:
+        type: string
+        required: true
+      channel:
+        type: string
+        required: true
+      sha:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+      digest:
+        type: string
+        required: true
+      artifact:
+        type: string
+        default: ''
+      source_run:
+        type: string
+        default: ''
+    secrets:
+      ACR_USERNAME:
+        required: false
+      ACR_PASSWORD:
+        required: false
+    outputs:
+      digest:
+        value: ${{ jobs.publish.outputs.digest }}
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'Castor6/stack' && github.ref == 'refs/heads/main' &&
+      (inputs.phase == 'stage' || inputs.phase == 'promote') &&
+      (inputs.channel == 'acr' || inputs.channel == 'ghcr')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      digest: ${{ steps.registry.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - if: inputs.phase == 'stage'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.source_run }}
+          artifact-ids: ${{ inputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/stack-release/candidate
+      - run: sudo apt-get update && sudo apt-get install -y skopeo
+      - name: Verify and publish registry tags
+        id: registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+          VERSION: ${{ inputs.version }}
+          DIGEST: ${{ inputs.digest }}
+          CHANNEL: ${{ inputs.channel }}
+          PHASE: ${{ inputs.phase }}
+          ACR_REGISTRY: ${{ vars.ACR_REGISTRY }}
+          ACR_IMAGE: ${{ vars.ACR_IMAGE }}
+          ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
+          ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
+        run: python3 scripts/registry.py "$PHASE" --channel "$CHANNEL"
