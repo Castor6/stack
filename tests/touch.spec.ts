@@ -71,3 +71,47 @@ test('multi-touch pinch, pan, swipe, wrap and dismiss', async ({ page, browserNa
   await expect(page.locator('.viewer')).toHaveCount(0)
   await expect(page.locator('.number')).toHaveText('2 / 4')
 })
+
+test('photo and crop drawers keep controls inside the safe area', async ({
+  page,
+  browserName,
+}, info) => {
+  test.skip(browserName !== 'chromium', 'Chromium CDP emulates safe area insets')
+  const name = '海岸' + info.project.name
+  const cdp = await page.context().newCDPSession(page)
+  await login(page)
+  await create(page, name)
+  await upload(page, 6)
+  await cover(page, name).tap()
+  await page.locator('.swap').tap()
+  await page.locator('.cell').first().tap()
+  await loaded(page.locator('.current img'))
+  for (const [width, height, top, side, bottom] of [
+    [844, 390, 0, 47, 21],
+    [390, 844, 47, 0, 34],
+    [430, 700, 59, 0, 34],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', {
+      insets: { top, left: side, right: side, bottom },
+    })
+    await deckSettled(page.locator('.sheet'))
+    const sheet = (await page.locator('.sheet').boundingBox())!
+    expect(sheet.x).toBe(0)
+    expect(sheet.width).toBe(width)
+    expect(sheet.y + sheet.height).toBeCloseTo(height, 0)
+    if (height > width) {
+      const header = (await page.locator('.readerTop .mast').boundingBox())!
+      expect(sheet.y).toBeGreaterThanOrEqual(header.y + header.height)
+    }
+    const strip = (await page.locator('.sheet .strip').boundingBox())!
+    expect(strip.y + strip.height).toBeLessThanOrEqual(height - bottom)
+    expect(strip.x + strip.width).toBeLessThanOrEqual(width - side)
+    await page.locator('.reframe').tap()
+    const crop = (await page.locator('.framing').boundingBox())!
+    expect(crop.y + crop.height).toBeCloseTo(height, 0)
+    const reset = (await page.locator('.centerCrop').boundingBox())!
+    expect(reset.y + reset.height).toBeLessThanOrEqual(height - bottom)
+    await page.locator('.cancelCrop').tap()
+  }
+})
