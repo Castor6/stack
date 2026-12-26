@@ -500,8 +500,7 @@
     align-items: center;
     isolation: isolate;
   }
-  .modal,
-  .veil {
+  .modal {
     background: #3c2a1b63;
     backdrop-filter: blur(3px);
     -webkit-backdrop-filter: blur(3px);
@@ -509,6 +508,9 @@
   .veil {
     position: absolute;
     inset: 0;
+    background: #4b35277d;
+    -webkit-backdrop-filter: blur(16px) saturate(65%);
+    backdrop-filter: blur(16px) saturate(65%);
   }
   .pop {
     position: relative;

@@ -93,6 +93,13 @@ test('desktop full-width grid, gestures, focus, scrolling and independent notes'
   await expect(page.locator('.viewer')).not.toContainText(/分享|复制|下载|放大/)
   await page.locator('.info').click()
   await expect(page.locator('.properties')).toContainText('照片-11.webp')
+  await expect(page.locator('.veil')).toHaveCSS('backdrop-filter', /blur\(/)
+  const sheet = (await page.locator('.sheet').boundingBox())!
+  const viewport = page.viewportSize()!
+  expect(sheet.x).toBeGreaterThan(0)
+  expect(sheet.y).toBeGreaterThan(0)
+  expect(sheet.x + sheet.width).toBeLessThan(viewport.width)
+  expect(sheet.y + sheet.height).toBeLessThan(viewport.height)
   await page.locator('.thumb').nth(10).click()
   await expect(page.locator('.properties')).toContainText('照片-10.png')
   await page.keyboard.press('Escape')
