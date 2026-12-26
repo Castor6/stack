@@ -38,16 +38,32 @@ for (const mobile of [false, true]) {
     await page.setViewportSize({ width, height })
     await login(page)
     await create(page, name, '')
-    await upload(page, 2)
+    await upload(page, 6)
     await cover(page, name).click()
     const deck = page.locator('.deck')
     await expect(deck).toBeVisible()
     if (!mobile) {
-      const tools = (await page.locator('.readerTools').boundingBox())!
-      const center = (tools.y + tools.height + height) / 2
-      for (const column of [deck, page.locator('.entry')]) {
-        const box = (await column.boundingBox())!
-        expect(Math.abs(box.y + box.height / 2 - center)).toBeLessThan(1)
+      for (const [w, h] of [
+        [1862, 842],
+        [1280, 720],
+        [768, info.project.use.hasTouch ? 550 : 500],
+        [width, height],
+      ]) {
+        await page.setViewportSize({ width: w, height: h })
+        const bar = (await page.locator('.appBar').boundingBox())!
+        const center = (bar.y + bar.height + h) / 2
+        for (const column of [deck, page.locator('.entry')]) {
+          const box = (await column.boundingBox())!
+          expect(Math.abs(box.y + box.height / 2 - center)).toBeLessThan(1)
+        }
+        const back = (await page.locator('.return').boundingBox())!
+        for (const print of await deck.locator('.print').all()) {
+          const box = (await print.boundingBox())!
+          expect(box.y >= back.y + back.height || box.x >= back.x + back.width).toBe(true)
+        }
+        await page.locator('.organize').click({ trial: true })
+        await page.locator('.swap').click({ trial: true })
+        await page.locator('.return').click({ trial: true })
       }
     }
 

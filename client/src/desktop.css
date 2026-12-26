@@ -259,16 +259,27 @@
     font-size: 24px;
   }
   .reader:not(.isGrid) {
-    --tools-height: clamp(63px, 7.6cqw, 86px);
-    --spread-height: calc(100dvh - var(--bar-height) - var(--tools-height));
-    min-height: 0;
+    --spread-height: calc(100dvh - var(--bar-height));
+    display: grid;
+    grid-template-columns: 100%;
+    min-height: var(--spread-height);
     padding-bottom: 0;
+  }
+  /* Share the entire paper area. Only the buttons intercept clicks over the spread. */
+  .reader:not(.isGrid) .readerTools {
+    grid-area: 1 / 1;
+    align-self: start;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .readerTools button {
+    pointer-events: auto;
   }
   .readerTools {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    min-height: var(--tools-height);
+    min-height: clamp(63px, 7.6cqw, 86px);
     font-size: 14px;
     color: var(--rust);
   }
@@ -277,12 +288,13 @@
     align-items: center;
   }
   .spread {
+    grid-area: 1 / 1;
     display: grid;
     grid-template-columns: 1.17fr 1fr;
     align-items: center;
     gap: min(6cqw, 98px);
     padding: 0 min(1.9cqw, 26px);
-    min-height: var(--spread-height);
+    width: 100%;
     max-width: 1370px;
     margin: auto;
   }
@@ -290,10 +302,14 @@
     position: relative;
     width: 100%;
     justify-self: center;
-    max-width: max(320px, var(--spread-height));
     aspect-ratio: 1;
     isolation: isolate;
     clip-path: inset(-12% -10% -10% -17%);
+  }
+  .reader:not(.isGrid) .gallery {
+    --deck-inset: 43px;
+    margin-block: var(--deck-inset);
+    max-width: max(260px, calc(var(--spread-height) - 2 * var(--deck-inset)));
   }
   .journal .deck {
     position: absolute;
@@ -413,6 +429,15 @@
   .entry {
     min-width: 0;
     padding: 1cqw 1.3cqw 1cqw 0;
+  }
+  /* When the controls reach the columns, leave matching space above and below. */
+  @media (max-width: 1599px) {
+    .reader:not(.isGrid) .gallery {
+      --deck-inset: 76px;
+    }
+    .entry {
+      padding-block: 38px;
+    }
   }
   .entryHead {
     display: flex;
