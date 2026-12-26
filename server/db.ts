@@ -44,6 +44,10 @@ type Item = { photoId: string; note: string; position: number; sortOrder: number
 function changed(): never {
   throw new ApiError(409, '相册内容已更新，请重新选择照片')
 }
+function checkPrivacy(actual: boolean, expected?: boolean) {
+  if (expected !== undefined && actual !== expected)
+    throw new ApiError(409, '相册类型已更新，请确认后重试')
+}
 function sameIds(actual: string[], expected: string[]) {
   const ids = new Set(actual)
   return (
@@ -106,8 +110,10 @@ export class Library {
     }
   }
 
-  album(id: string, unlocked: boolean) {
-    return this.list(unlocked, id)[0] ?? missing()
+  album(id: string, unlocked: boolean, expectedPrivate?: boolean) {
+    const album = this.list(unlocked, id)[0] ?? missing()
+    checkPrivacy(album.isPrivate, expectedPrivate)
+    return album
   }
 
   view(id: string, unlocked: boolean): AlbumView {
@@ -126,8 +132,8 @@ export class Library {
     return this.album(id, unlocked)
   }
 
-  update(id: string, input: AlbumEdit, unlocked: boolean) {
-    this.album(id, unlocked)
+  update(id: string, input: AlbumEdit, unlocked: boolean, expectedPrivate?: boolean) {
+    this.album(id, unlocked, expectedPrivate)
     if ('coverId' in input) {
       if (input.coverId) this.photo(input.coverId, unlocked, id)
       this.db.prepare('UPDATE albums SET coverId=? WHERE id=?').run(input.coverId, id)
@@ -175,8 +181,9 @@ export class Library {
     })
   }
 
-  edit(id: string, input: PhotoEdit, unlocked: boolean, albumId?: string) {
+  edit(id: string, input: PhotoEdit, unlocked: boolean, albumId?: string, expectedPrivate?: boolean) {
     const photo = this.photo(id, unlocked, albumId)
+    checkPrivacy(photo.isPrivate, expectedPrivate)
     // Older clients can edit a single membership, but must never guess between albums.
     if (
       !albumId &&
@@ -326,9 +333,18 @@ export class Library {
 
   organize(id: string, input: Organize, unlocked: boolean) {
     return transaction(this.db, () => {
-      const source = this.album(id, unlocked)
       const { action, photoIds } = input
-      const rows = this.selection(id, photoIds, action === 'merge' || action === 'delete')
+      if (action === 'privacy' && !unlocked) missing()
+      const source = this.album(id, unlocked)
+      const whole = action === 'merge' || action === 'delete' || action === 'privacy'
+      const rows = this.selection(id, photoIds, whole)
+      if (action === 'privacy') {
+        if (source.isPrivate === input.isPrivate) throw new ApiError(409, '相册类型已更新，请刷新后重试')
+        if (!input.isPrivate && !input.allowPublic)
+          throw new ApiError(409, '请先确认相册、照片和备注将可在普通相册中查看')
+        this.db.prepare('UPDATE albums SET isPrivate=? WHERE id=?').run(+input.isPrivate, id)
+        return { added: 0, forgetIds: input.isPrivate ? this.lastVisible(id, rows, false) : [] }
+      }
       if ('targetId' in input || input.action === 'split') {
         const target =
           input.action === 'split'

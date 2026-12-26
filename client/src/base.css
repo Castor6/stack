@@ -566,6 +566,19 @@ progress {
   min-width: 0;
   max-width: 100%;
 }
+.noteStamp {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+}
+.noteEdit {
+  color: var(--rust);
+  flex: none;
+  width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+}
 .excerpt {
   display: -webkit-box;
   overflow: hidden;

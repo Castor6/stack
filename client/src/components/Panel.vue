@@ -141,14 +141,20 @@ async function run() {
         active.value = { type: 'upload', album, files: panel.files }
         return
       }
-      case 'album':
-        replaceAlbum(await api.update(panel.album.id, { note: note.value.trim() }))
+      case 'album': {
+        const updated = await api.update(panel.album, { note: note.value.trim() })
+        if (active.value !== panel) return
+        replaceAlbum(updated)
         libraryChanged()
         break
-      case 'photo':
-        replacePhoto(await api.edit(panel.photo, { note: note.value.trim() }))
+      }
+      case 'photo': {
+        const updated = await api.edit(panel.photo, { note: note.value.trim() })
+        if (active.value !== panel) return
+        replacePhoto(updated)
         libraryChanged()
         break
+      }
     }
     if (active.value === panel) active.value = undefined
   } catch (err) {

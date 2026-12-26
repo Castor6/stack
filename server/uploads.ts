@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import type { FastifyRequest } from 'fastify'
 import sharp from 'sharp'
-import { MAX_FILE_BYTES, type Format, type Photo } from '../shared/model.js'
+import { MAX_FILE_BYTES, type Album, type Format, type Photo } from '../shared/model.js'
 import type { Library } from './db.js'
 import { ApiError } from './error.js'
 
@@ -55,11 +55,11 @@ export async function upload(
   req: FastifyRequest,
   library: Library,
   dir: string,
-  albumId: string,
+  album: Album,
   uploadId: string,
   canReadPrivate: () => boolean,
 ) {
-  const album = library.album(albumId, canReadPrivate())
+  const albumId = album.id
   const id = randomUUID()
   const temp = join(dir, '.' + id + '.part')
   const dest = join(dir, id)
@@ -93,9 +93,9 @@ export async function upload(
     }
     await rename(temp, dest)
     moved = true
-    // A slow transfer can outlive the page grant or login session.
+    // A slow transfer can outlive the page grant or the destination's privacy setting.
     const unlocked = canReadPrivate()
-    library.album(albumId, unlocked)
+    library.album(albumId, unlocked, album.isPrivate)
     const previous = library.byUpload(uploadId, albumId, unlocked)
     if (previous) return previous
     library.add(photo, uploadId)

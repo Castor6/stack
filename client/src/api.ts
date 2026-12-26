@@ -64,10 +64,15 @@ async function request<T>(path: string, init: RequestInit = {}, binary = false):
   return value
 }
 
-function send<T>(path: string, body: unknown, method = 'POST') {
+// Bind writes to the visibility the user saw when opening the editor.
+function albumScope(isPrivate: boolean) {
+  return { 'X-Stack-Album-Private': isPrivate ? '1' : '0' }
+}
+
+function send<T>(path: string, body: unknown, method = 'POST', headers?: Record<string, string>) {
   return request<T>(path, {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(body),
   })
 }
@@ -91,7 +96,8 @@ export const api = {
   albums: () => request<LibrarySummary>('/albums?summary=1'),
   album: (id: string) => request<AlbumView>('/albums/' + id),
   create: (body: NewAlbum) => send<Album>('/albums', body),
-  update: (id: string, body: AlbumEdit) => send<Album>('/albums/' + id, body, 'PATCH'),
+  update: (album: Album, body: AlbumEdit) =>
+    send<Album>('/albums/' + album.id, body, 'PATCH', albumScope(album.isPrivate)),
   orderAlbums: (albumIds: string[]) => send('/albums/order', { albumIds }, 'PUT'),
   orderPhotos: (id: string, photoIds: string[]) => send('/albums/' + id + '/order', { photoIds }, 'PUT'),
   existing: (id: string, groups: ExistingSelection[], allowPublic: boolean) =>
@@ -102,18 +108,23 @@ export const api = {
   restore: (entryIds: string[], targetId?: string) => send('/trash/restore', { entryIds, targetId }),
   purge: (entryIds: string[]) => send('/trash/purge', { entryIds, permanent: true }),
   edit: (photo: Photo, body: PhotoEdit) =>
-    send<Photo>('/photos/' + photo.id + '?albumId=' + photo.albumId, body, 'PATCH'),
+    send<Photo>(
+      '/photos/' + photo.id + '?albumId=' + photo.albumId,
+      body,
+      'PATCH',
+      albumScope(photo.isPrivate),
+    ),
   organize: (albumId: string, body: Organize) =>
     send<{ targetId?: string; added: number; forgetIds: string[] }>(
       '/albums/' + albumId + '/organize',
       body,
     ),
-  upload: (albumId: string, file: File, uploadId: string, signal: AbortSignal) => {
+  upload: (album: Album, file: File, uploadId: string, signal: AbortSignal) => {
     const data = new FormData()
     data.append('photo', file, file.name)
-    return request<Photo>(`/albums/${albumId}/photos`, {
+    return request<Photo>(`/albums/${album.id}/photos`, {
       method: 'POST',
-      headers: { 'X-Upload-Id': uploadId },
+      headers: { 'X-Upload-Id': uploadId, ...albumScope(album.isPrivate) },
       body: data,
       signal,
     })

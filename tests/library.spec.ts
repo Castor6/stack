@@ -60,7 +60,7 @@ test('desktop full-width grid, gestures, focus, scrolling and independent notes'
   await note(page, '第一页')
   await page.keyboard.press('ArrowLeft')
   await expect(page.locator('.number')).toHaveText('12 / 12')
-  await expect(page.locator('.photo-note')).toHaveText('添加照片备注')
+  await expect(page.locator('.photo-note')).toHaveCount(0)
   await expect(page.locator('.album-note')).toHaveText('夏末的风')
   await deckSettled(page.locator('.deck'))
   await drag(page, page.locator('.deck'), -180, 0)

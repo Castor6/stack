@@ -6,6 +6,7 @@ defineProps<{
     | 'upload'
     | 'back'
     | 'postmark'
+    | 'notebook'
     | 'pen'
     | 'film'
     | 'crop'
@@ -112,6 +113,19 @@ defineProps<{
     <path
       d="M5 40c16-13 32 9 52-1s23-10 33-10M3 47c16-13 32 9 52-1s23-10 33-10M1 54c16-13 32 9 52-1s23-10 33-10M2 61c16-13 32 9 52-1s23-10 33-10"
     />
+  </svg>
+  <svg
+    v-else-if="name === 'notebook'"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="1.7"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M20 13.5V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7M2 8h4m-4 4h4m-4 4h4" />
+    <path d="m10.5 12.6 8.7-9a1.85 1.85 0 0 1 2.6 2.6L13 15l-3.5.9z" />
   </svg>
   <svg
     v-else-if="name === 'pen'"

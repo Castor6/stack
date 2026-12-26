@@ -37,7 +37,7 @@ async function run() {
       continue
     }
     try {
-      await api.upload(album.id, job.file, job.id, controller.signal)
+      await api.upload(album, job.file, job.id, controller.signal)
       job.state = 'done'
     } catch (error) {
       job.state = 'failed'

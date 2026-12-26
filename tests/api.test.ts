@@ -36,9 +36,11 @@ test('owner, per-page grants, originals, edits and restart', async (t) => {
     cookie = session,
     method = body ? 'POST' : 'GET',
     uploadId = randomUUID(),
+    expectedPrivate?: string,
   ) {
     const headers = new Headers({ 'X-Stack': '1', cookie })
     if (token) headers.set('X-Stack-Grant', token)
+    if (expectedPrivate !== undefined) headers.set('X-Stack-Album-Private', expectedPrivate)
     if (body instanceof FormData) headers.set('X-Upload-Id', uploadId)
     else if (body) headers.set('Content-Type', 'application/json')
     const res = await fetch(base + '/api/' + path, {
@@ -123,6 +125,24 @@ test('owner, per-page grants, originals, edits and restart', async (t) => {
   const png = await ok(request(target, form(await fixture('png'), 'not-a-jpeg.jpg'), token))
   assert.equal(png.isPrivate, false)
   assert.equal(png.format, 'PNG')
+  const guarded = (path: string, data: object, scope: string, grant = token) =>
+    request(path, data, grant, session, data instanceof FormData ? 'POST' : 'PATCH', randomUUID(), scope)
+  const albumPath = 'albums/' + normal.id
+  const photoPath = 'photos/' + png.id + '?albumId=' + normal.id
+  const note = { note: '仅限私密相册' }
+  await code(guarded(albumPath, note, 'true'), 400)
+  await code(guarded('albums/' + hidden.id, note, '0', ''), 404)
+  await code(guarded(endpoint, note, '0', ''), 404)
+  await code(guarded(upload, form(bytes, 'hidden.jpg'), '0', ''), 404)
+  await code(guarded(albumPath, note, '1'), 409)
+  await code(guarded(photoPath, note, '1'), 409)
+  await code(guarded(target, form(bytes, 'stale.jpg'), '1'), 409)
+  const unchanged = await ok(request(albumPath))
+  assert.equal(unchanged.note, normalInfo.note)
+  assert.equal(unchanged.photos[0].note, '')
+  assert.equal(unchanged.count, 1)
+  await ok(guarded(photoPath, { note: '普通备注' }, '0'))
+  await ok(guarded('albums/' + hidden.id, { note: privateInfo.note }, '1'))
   await ok(request(target, form(await fixture('webp'), 'photo.webp')))
   assert.equal((await ok(request('albums')))[0].count, 2)
   await ok(request('lock', undefined, token, session, 'POST'))

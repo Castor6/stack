@@ -93,15 +93,46 @@ export function updateProfile(next: Profile, relock = false) {
   if (relock && unlocked.value && next.protection) lock()
 }
 
+// A visibility change can arrive before the new summary, including while relocking.
+const pendingPrivacy = new Set<string>()
+function stillPublic(album: Album) {
+  return !album.isPrivate && !pendingPrivacy.has(album.id)
+}
+
+function invalidateAlbum(id: string) {
+  pendingPrivacy.add(id)
+  if (opening?.id === id) revision++
+  const remaining = albums.value.filter((a) => a.id !== id)
+  const affected = current.value?.id === id
+  reconcilePanel(remaining, affected ? undefined : current.value)
+  if (!unlocked.value) {
+    albums.value = remaining
+    clearNotice()
+    if (affected) {
+      panel.value = undefined
+      return home()
+    }
+  }
+  return refresh()
+}
+
 let events: EventSource | undefined
 function observeProtection() {
   events?.close()
   if (phase.value !== 'library' || typeof EventSource === 'undefined') return
   const source = new EventSource('/api/account/events')
   events = source
+  let connected = false
   source.onmessage = (e) => {
-    if (events === source && Number(e.data) !== profile.value.privacyRevision) void syncProtection(true)
+    if (events !== source) return
+    if (Number(e.data) !== profile.value.privacyRevision) void syncProtection(true)
+    // Catch up if the first summary arrived before the stream opened, or the stream reconnected.
+    else if (connected || (ready.value && !problem.value)) void refresh()
+    connected = true
   }
+  source.addEventListener('album-privacy', (event) => {
+    if (events === source) void invalidateAlbum(event.data)
+  })
 }
 
 // Keep a normal album and any unfinished public note in place across a policy change.
@@ -109,8 +140,8 @@ function discardPrivateAccess(keepSettings = false) {
   const album = current.value
   const dialog = panel.value
   const keepNote =
-    (dialog?.type === 'photo' && !dialog.photo.isPrivate) ||
-    (dialog?.type === 'album' && !dialog.album.isPrivate)
+    (dialog?.type === 'photo' && album && stillPublic(album) && !dialog.photo.isPrivate) ||
+    (dialog?.type === 'album' && stillPublic(dialog.album))
   const position = {
     y: scrollY,
     index: index.value,
@@ -119,7 +150,7 @@ function discardPrivateAccess(keepSettings = false) {
     editing: editing.value,
   }
   reset(false, false)
-  if (!album?.isPrivate) {
+  if (!album || stillPublic(album)) {
     current.value = album
     index.value = position.index
     grid.value = position.grid
@@ -131,8 +162,20 @@ function discardPrivateAccess(keepSettings = false) {
   if (dialog?.type === 'settings') panel.value = keepSettings ? dialog : { type: 'profile' }
 }
 
-// The stream reports a revision, never a grant or a private cache key. On a remote
-// change discard the old access before waiting for any more network responses.
+// A resumed page needs both a valid session and an up-to-date list of visible albums.
+let revealOnRefresh = false
+function refreshAfterSession() {
+  revealOnRefresh = !document.hidden && document.documentElement.classList.contains('curtained')
+  return refresh()
+}
+function connectionFailed(error: unknown) {
+  if (document.documentElement.classList.contains('curtained')) {
+    reset(true, false, true)
+    phase.value = 'offline'
+  } else problem.value = message(error)
+}
+
+// Discard revoked access before waiting for any more network responses.
 async function syncProtection(changed = false) {
   if (phase.value !== 'library') return
   if (changed) discardPrivateAccess()
@@ -144,16 +187,9 @@ async function syncProtection(changed = false) {
     if (changed || session.privacyRevision !== profile.value.privacyRevision) {
       if (!changed) discardPrivateAccess()
       await applyProtection(session)
-    } else {
-      if (!document.hidden) document.documentElement.classList.remove('curtained')
-      await refresh()
-    }
+    } else await refreshAfterSession()
   } catch (error) {
-    if (generation !== scope) return
-    if (document.documentElement.classList.contains('curtained')) {
-      reset(true, false, true)
-      phase.value = 'offline'
-    } else problem.value = message(error)
+    if (generation === scope) connectionFailed(error)
   }
 }
 
@@ -167,7 +203,7 @@ async function applyProtection(session: Session) {
   if (scope !== generation) return
   setProfile(session)
   unlocked.value = !session.protection
-  await refresh()
+  await refreshAfterSession()
 }
 
 export async function changeProtection(enabled: boolean, password: string, pin?: string) {
@@ -192,6 +228,23 @@ export async function changePin(password: string, pin: string) {
   } finally {
     observeProtection()
   }
+}
+
+export async function changeAlbumPrivacy(album: AlbumView, allowPublic: boolean) {
+  const scope = generation
+  const isPrivate = !album.isPrivate
+  const { forgetIds } = await api.organize(album.id, {
+    action: 'privacy',
+    isPrivate,
+    allowPublic,
+    photoIds: album.photos.map((p) => p.id),
+  })
+  const removed = new Set(forgetIds)
+  libraryChanged(album.photos.filter((p) => removed.has(p.id)))
+  if (generation !== scope) return
+  await invalidateAlbum(album.id)
+  if (generation !== scope) return
+  notify(isPrivate ? '已设为私密相册' : '已转为普通相册')
 }
 
 let renewing = false
@@ -241,14 +294,16 @@ function reset(all = false, notify = true, leaving = false) {
   index.value = 0
   grid.value = false
   unlocked.value = false
-  document.documentElement.classList.remove('curtained')
+  revealOnRefresh = false
+  if (all) document.documentElement.classList.remove('curtained')
   problem.value = ''
   clearNotice()
   savingOrder.value = false
   refreshAfterOrder = false
   privateCount.value = 0
   if (all) normalCount.value = 0
-  albums.value = all ? [] : albums.value.filter((a) => !a.isPrivate)
+  albums.value = all ? [] : albums.value.filter(stillPublic)
+  if (all) pendingPrivacy.clear()
   flush(all)
   if (all) {
     clearTimeout(timer)
@@ -275,8 +330,8 @@ async function enter(session: Session, scope: number) {
   retryAt = 0
   void activity()
   scheduleExpiry()
+  observeProtection()
   await refresh()
-  if (generation === scope) observeProtection()
 }
 
 export async function boot() {
@@ -324,8 +379,15 @@ function reconcilePanel(next: Album[], details?: AlbumView) {
   const active = panel.value
   if (!active) return
   const subject = active.type === 'read' ? active.subject : active
-  if ('album' in subject && !next.some((a) => a.id === subject.album.id)) panel.value = undefined
-  if (subject.type === 'photo' && !details?.photos.some((p) => p.id === subject.photo.id))
+  if (
+    'album' in subject &&
+    !next.some((a) => a.id === subject.album.id && a.isPrivate === subject.album.isPrivate)
+  )
+    panel.value = undefined
+  if (
+    subject.type === 'photo' &&
+    !details?.photos.some((p) => p.id === subject.photo.id && p.isPrivate === subject.photo.isPrivate)
+  )
     panel.value = undefined
   if (
     active.type === 'organize' &&
@@ -337,7 +399,7 @@ function reconcilePanel(next: Album[], details?: AlbumView) {
     panel.value = undefined
 }
 
-let opening: { rev: number; refresh?: boolean } | undefined
+let opening: { id: string; rev: number; refresh?: boolean } | undefined
 export async function refresh() {
   if (phase.value !== 'library') return
   if (opening?.rev === revision) {
@@ -359,6 +421,7 @@ export async function refresh() {
       if (next.length !== shown.length || next.some((item, i) => item.id !== shown[i].id)) clearNotice()
     }
     reconcilePanel(all.albums, details)
+    pendingPrivacy.clear()
     albums.value = all.albums
     normalCount.value = all.normalCount
     privateCount.value = all.privateCount
@@ -370,12 +433,17 @@ export async function refresh() {
       current.value = details
     }
     problem.value = ''
+    if (revealOnRefresh) {
+      revealOnRefresh = false
+      document.documentElement.classList.remove('curtained')
+    }
   } catch (error) {
     if (rev === revision && error instanceof RequestError && error.status === 404 && albumId) {
+      albums.value = albums.value.filter((a) => a.id !== albumId)
       panel.value = undefined
       return home()
     }
-    if (rev === revision) problem.value = message(error)
+    if (rev === revision) connectionFailed(error)
   } finally {
     // A newer refresh may have superseded the first request during startup.
     if (rev === revision) ready.value = true
@@ -387,7 +455,7 @@ export async function loadAlbum(album: Album, homeY: number) {
     panel.value = { type: 'upload', album, fromCover: true }
     return
   }
-  opening = { rev }
+  opening = { id: album.id, rev }
   try {
     const result = await api.album(album.id)
     if (rev !== revision || panel.value) return
@@ -503,6 +571,7 @@ export function replacePhoto(updated: Photo) {
   const parent = albums.value.find((a) => a.id === updated.albumId)
   if (parent?.cover?.id === updated.id) parent.cover = updated
   if (current.value?.cover?.id === updated.id) current.value.cover = updated
+  if (revealOnRefresh) void refresh()
 }
 
 export function replaceAlbum(album: Album) {
@@ -511,6 +580,7 @@ export function replaceAlbum(album: Album) {
   if (at >= 0) albums.value[at] = album
   else albums.value.unshift(album)
   if (current.value?.id === album.id) Object.assign(current.value, album)
+  if (revealOnRefresh) void refresh()
 }
 
 export function requestUpload(files?: File[]) {
@@ -546,7 +616,10 @@ export function bindLifecycle() {
   window.addEventListener('focus', resume)
   document.addEventListener('visibilitychange', () => {
     // A suspended tab may have missed a remote lock. Check access before revealing it.
-    if (document.hidden && unlocked.value) document.documentElement.classList.add('curtained')
+    if (document.hidden && ready.value) {
+      revealOnRefresh = false
+      document.documentElement.classList.add('curtained')
+    }
     resume()
   })
   window.addEventListener('online', () => (phase.value === 'offline' ? void boot() : resume()))

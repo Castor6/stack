@@ -16,6 +16,7 @@
     --turn: 1;
     --radius: 2px;
     --pad: clamp(22px, 5cqw, 66px);
+    --bar-height: clamp(64px, 7.7cqw, 85px);
     --foil: #b48152;
     position: relative;
     isolation: isolate;
@@ -34,7 +35,7 @@
     justify-content: space-between;
     gap: clamp(14px, 2.5cqw, 35px);
     padding: 0 var(--pad);
-    min-height: clamp(64px, 7.7cqw, 85px);
+    min-height: var(--bar-height);
     background: #faf5e8d9;
     border-bottom: 1px solid var(--stroke);
   }
@@ -257,6 +258,23 @@
     place-items: center;
     font-size: 24px;
   }
+  .reader:not(.isGrid) {
+    --spread-height: calc(100dvh - var(--bar-height));
+    display: grid;
+    grid-template-columns: 100%;
+    min-height: var(--spread-height);
+    padding-bottom: 0;
+  }
+  /* Share the entire paper area. Only the buttons intercept clicks over the spread. */
+  .reader:not(.isGrid) .readerTools {
+    grid-area: 1 / 1;
+    align-self: start;
+    z-index: 1;
+    pointer-events: none;
+  }
+  .readerTools button {
+    pointer-events: auto;
+  }
   .readerTools {
     display: flex;
     justify-content: space-between;
@@ -270,27 +288,35 @@
     align-items: center;
   }
   .spread {
+    grid-area: 1 / 1;
     display: grid;
     grid-template-columns: 1.17fr 1fr;
     align-items: center;
     gap: min(6cqw, 98px);
-    padding: min(1.5cqw, 21px) min(1.9cqw, 26px) 0;
+    padding: 0 min(1.9cqw, 26px);
+    width: 100%;
     max-width: 1370px;
     margin: auto;
   }
   .gallery {
     position: relative;
     width: 100%;
+    justify-self: center;
     aspect-ratio: 1;
     isolation: isolate;
     clip-path: inset(-12% -10% -10% -17%);
+  }
+  .reader:not(.isGrid) .gallery {
+    --deck-inset: 43px;
+    margin-block: var(--deck-inset);
+    max-width: max(260px, calc(var(--spread-height) - 2 * var(--deck-inset)));
   }
   .journal .deck {
     position: absolute;
     width: 88%;
     aspect-ratio: 1;
     left: 6%;
-    bottom: 1.8%;
+    top: 6%;
     display: block;
     user-select: none;
     isolation: isolate;
@@ -402,7 +428,16 @@
   }
   .entry {
     min-width: 0;
-    padding: 1cqw 1.3cqw 0 0;
+    padding: 1cqw 1.3cqw 1cqw 0;
+  }
+  /* When the controls reach the columns, leave matching space above and below. */
+  @media (max-width: 1599px) {
+    .reader:not(.isGrid) .gallery {
+      --deck-inset: 76px;
+    }
+    .entry {
+      padding-block: 38px;
+    }
   }
   .entryHead {
     display: flex;
@@ -435,6 +470,10 @@
     width: 33px;
     height: 33px;
     min-height: 30px;
+  }
+  .noteEdit {
+    width: 33px;
+    min-height: 33px;
   }
   .number {
     font: 500 13px var(--mono);
@@ -658,7 +697,6 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
-    min-height: clamp(107px, 12.5cqw, 159px);
     overflow-wrap: anywhere;
   }
   .memo {
@@ -669,6 +707,7 @@
     overflow: hidden;
   }
   .properties {
+    min-height: clamp(107px, 12.5cqw, 159px);
     font: 500 14px/1.5 var(--mono);
     color: var(--dim);
   }
@@ -868,14 +907,11 @@
     }
   }
   .page.home {
-    min-height: calc(100dvh - clamp(64px, 7.7cqw, 85px));
+    min-height: calc(100dvh - var(--bar-height));
     padding-bottom: 20px;
   }
   .sleeve:before {
     z-index: 1;
-  }
-  .entry .lines .excerpt {
-    min-height: 1.45em;
   }
   .entry h2 {
     overflow-wrap: anywhere;

@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { randomUUID } from 'node:crypto'
 import { unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { TRASH_MS, type TrashItem } from '../shared/model.js'
@@ -50,18 +51,29 @@ export class Trash {
   restore(entryIds: string[], unlocked: boolean, targetId?: string) {
     return transaction(this.db, () => {
       const photos = this.selected(entryIds, unlocked)
-      const find = this.db.prepare('SELECT isPrivate FROM albums WHERE id=? AND (isPrivate=0 OR ?)')
+      const find = this.db.prepare('SELECT isPrivate FROM albums WHERE id=?')
+      const replacements = new Map<string, string>()
       const append = appendItem(this.db)
       const remove = this.db.prepare('DELETE FROM trash WHERE entryId=?')
       for (const photo of photos) {
-        const id = targetId ?? photo.albumId
-        const album = find.get(id, +unlocked)
-        if (!album) {
-          if (targetId) missing()
-          insertAlbum(this.db, id, { name: photo.albumName, note: '', isPrivate: photo.isPrivate })
-        } else if (Boolean(album.isPrivate) !== photo.isPrivate) {
-          throw new ApiError(409, '请还原到相同类型的相册')
+        let id = targetId ?? photo.albumId
+        let album = find.get(id)
+        if (targetId && (!album || (album.isPrivate && !unlocked))) missing()
+        if (album && Boolean(album.isPrivate) !== photo.isPrivate) {
+          if (targetId) throw new ApiError(409, '请还原到相同类型的相册')
+          // The original album changed scope. Rebuild its old scope once, including later restores.
+          if (!replacements.has(id)) {
+            const replacement = randomUUID()
+            this.db
+              .prepare('UPDATE trash SET albumId=? WHERE albumId=? AND isPrivate=?')
+              .run(replacement, id, +photo.isPrivate)
+            replacements.set(id, replacement)
+          }
+          id = replacements.get(id)!
+          album = find.get(id)
         }
+        if (!album)
+          insertAlbum(this.db, id, { name: photo.albumName, note: '', isPrivate: photo.isPrivate })
         remove.run(photo.entryId)
         append(id, photo.id, photo.note, photo.position)
       }

@@ -55,6 +55,7 @@ export type PhotoEdit = Pick<Photo, 'note'> | Pick<Photo, 'position'>
 export type Organize =
   | { action: 'link' | 'move' | 'merge'; photoIds: string[]; targetId: string; allowPublic?: boolean }
   | { action: 'split'; photoIds: string[]; name: string; isPrivate?: boolean; allowPublic?: boolean }
+  | { action: 'privacy'; photoIds: string[]; isPrivate: boolean; allowPublic?: boolean }
   | { action: 'remove' | 'delete'; photoIds: string[]; lastIds?: string[] }
 export interface ExistingSelection {
   albumId: string
