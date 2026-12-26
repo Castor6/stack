@@ -96,6 +96,7 @@ test('photo and crop drawers keep controls inside the safe area', async ({
       insets: { top, left: side, right: side, bottom },
     })
     await deckSettled(page.locator('.sheet'))
+    await expect(page.locator('.veil')).toHaveCSS('backdrop-filter', 'none')
     const sheet = (await page.locator('.sheet').boundingBox())!
     expect(sheet.x).toBe(0)
     expect(sheet.width).toBe(width)

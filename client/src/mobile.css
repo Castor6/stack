@@ -562,8 +562,6 @@
     position: absolute;
     inset: 0;
     background: #41290838;
-    -webkit-backdrop-filter: blur(2px);
-    backdrop-filter: blur(2px);
   }
   .sheet,
   .framing {
