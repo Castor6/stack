@@ -45,6 +45,7 @@ const organize = z.union([
     isPrivate: z.boolean().optional(),
     allowPublic,
   }),
+  z.strictObject({ action: z.literal('privacy'), photoIds: ids, isPrivate: z.boolean(), allowPublic }),
   z.strictObject({ action: z.literal('remove'), photoIds, lastIds: ids.optional() }),
   z.strictObject({ action: z.literal('delete'), photoIds: ids, lastIds: ids }),
 ])
@@ -68,6 +69,11 @@ const photoEdit = z.union([
   z.strictObject({ position: z.number().min(0).max(1) }),
 ])
 const idOf = (req: FastifyRequest) => z.object({ id: z.uuid() }).parse(req.params).id
+const albumPrivacy = z
+  .enum(['0', '1'])
+  .transform((value) => value === '1')
+  .optional()
+const expectedPrivacy = (req: FastifyRequest) => albumPrivacy.parse(req.headers['x-stack-album-private'])
 
 export async function buildApp(options: Config = config(), web = true) {
   const app = Fastify({ bodyLimit: 16384, requestTimeout: 5 * 60_000 })
@@ -169,20 +175,20 @@ export async function buildApp(options: Config = config(), web = true) {
     return result
   })
   app.patch('/api/account', async (req) => auth.changeAccount(req, accountChange.parse(req.body)))
-  // Only a revision number crosses the event stream. Each page obtains its own access via /session.
+  // Send only account revisions and changed album IDs. Each page checks its own access.
   const listeners = new Map<PassThrough, FastifyRequest>()
-  function publishPrivacy(heartbeat = false) {
+  function publishPrivacy(event?: string) {
     for (const [stream, request] of listeners) {
       try {
         const { privacyRevision } = auth.access(request)
-        stream.write(heartbeat ? ': keepalive\n\n' : 'data: ' + privacyRevision + '\n\n')
+        stream.write(event ?? 'data: ' + privacyRevision + '\n\n')
       } catch {
         stream.end()
         listeners.delete(stream)
       }
     }
   }
-  const heartbeat = setInterval(() => publishPrivacy(true), 25_000)
+  const heartbeat = setInterval(() => publishPrivacy(': keepalive\n\n'), 25_000)
   heartbeat.unref()
   app.addHook('preClose', async () => {
     clearInterval(heartbeat)
@@ -233,7 +239,7 @@ export async function buildApp(options: Config = config(), web = true) {
   )
   app.get('/api/albums/:id', async (req) => library.view(idOf(req), unlocked(req)))
   app.patch('/api/albums/:id', noteOptions, async (req) =>
-    library.update(idOf(req), albumEdit.parse(req.body), unlocked(req)),
+    library.update(idOf(req), albumEdit.parse(req.body), unlocked(req), expectedPrivacy(req)),
   )
   app.put('/api/albums/order', noteOptions, async (req) =>
     library.orderAlbums(z.strictObject({ albumIds: ids }).parse(req.body).albumIds, unlocked(req)),
@@ -253,20 +259,26 @@ export async function buildApp(options: Config = config(), web = true) {
     const input = z.strictObject({ photoIds: ids, whole: z.boolean() }).parse(req.body)
     return library.removalPlan(idOf(req), input.photoIds, input.whole, unlocked(req))
   })
-  app.post('/api/albums/:id/organize', noteOptions, async (req) =>
-    library.organize(idOf(req), organize.parse(req.body), unlocked(req)),
-  )
+  app.post('/api/albums/:id/organize', noteOptions, async (req) => {
+    const id = idOf(req)
+    const input = organize.parse(req.body)
+    const result = library.organize(id, input, unlocked(req))
+    if (input.action === 'privacy') publishPrivacy('event: album-privacy\ndata: ' + id + '\n\n')
+    return result
+  })
   app.patch('/api/photos/:id', noteOptions, async (req) =>
     library.edit(
       idOf(req),
       photoEdit.parse(req.body),
       unlocked(req),
       z.strictObject({ albumId: z.uuid().optional() }).parse(req.query).albumId,
+      expectedPrivacy(req),
     ),
   )
   app.post('/api/albums/:id/photos', async (req) => {
     const uploadId = z.uuid().parse(req.headers['x-upload-id'])
-    return upload(req, library, options.photos, idOf(req), uploadId, () => unlocked(req))
+    const album = library.album(idOf(req), unlocked(req), expectedPrivacy(req))
+    return upload(req, library, options.photos, album, uploadId, () => unlocked(req))
   })
   app.get('/api/trash', async (req) => trash.list(unlocked(req)))
   app.post('/api/trash/restore', noteOptions, async (req) => {

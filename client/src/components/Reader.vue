@@ -60,6 +60,15 @@ watch(viewing, async (visible) => {
       <div :class="mobile ? 'viewTools' : 'plain'">
         <div class="readerActions">
           <button
+            v-if="mobile"
+            class="albumNoteEdit"
+            aria-label="编辑相册备注"
+            aria-haspopup="dialog"
+            @click="panel = { type: 'album', album }"
+          >
+            <Icon name="notebook" />
+          </button>
+          <button
             class="organize"
             aria-label="整理相册"
             :title="mobile ? undefined : '整理相册'"
@@ -106,7 +115,11 @@ watch(viewing, async (visible) => {
         <h2>{{ album.name }}</h2>
         <div class="lines">
           <div class="kicker">
-            相册备注<button aria-label="编辑相册备注" @click="panel = { type: 'album', album }">
+            相册备注<button
+              aria-label="编辑相册备注"
+              :title="album.note ? '编辑相册备注' : '添加相册备注'"
+              @click="panel = { type: 'album', album }"
+            >
               <Icon name="pen" />
             </button>
           </div>
@@ -115,7 +128,11 @@ watch(viewing, async (visible) => {
         <div class="lines" aria-live="polite">
           <div class="kicker">
             照片备注<span class="number">{{ index + 1 }} / {{ album.count }}</span
-            ><button aria-label="编辑照片备注" @click="panel = { type: 'photo', photo }">
+            ><button
+              aria-label="编辑照片备注"
+              :title="photo.note ? '编辑照片备注' : '添加照片备注'"
+              @click="panel = { type: 'photo', photo }"
+            >
               <Icon name="pen" />
             </button>
           </div>
@@ -130,6 +147,15 @@ watch(viewing, async (visible) => {
       <span class="number">{{
         grid ? '共 ' + album.count + ' 张' : index + 1 + ' / ' + album.count
       }}</span>
+      <button
+        v-if="!grid"
+        class="noteEdit"
+        aria-label="编辑照片备注"
+        aria-haspopup="dialog"
+        @click="panel = { type: 'photo', photo }"
+      >
+        <Icon name="pen" />
+      </button>
     </div>
   </main>
 </template>

@@ -165,7 +165,7 @@ async function apply(purge: boolean) {
           <label class="fieldName"
             >还原位置
             <select v-model="targetId" class="noteField credential">
-              <option value="">原相册（已删除时自动重建）</option>
+              <option value="">原相册（已删除或类型不同时重建）</option>
               <option v-for="a in targets" :key="a.id" :value="a.id">
                 {{ a.name }} · {{ a.count }} 张
               </option>

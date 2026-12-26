@@ -11,7 +11,9 @@ function controls(page: Page) {
   }
   const organize = async (action: string) => {
     await button('整理相册').click()
-    await page.getByRole('combobox', { name: '操作', exact: true }).selectOption(action)
+    const operation = page.getByRole('combobox', { name: '操作', exact: true })
+    await expect(operation).toHaveValue('')
+    await operation.selectOption(action)
   }
   const profile = async (item: string) => {
     await button('个人中心').click()
@@ -106,6 +108,7 @@ test('cross-album confirmation, per-album notes, private trash and last normal r
   await note(page, '只在幕布里看')
   await organize('link')
   await choose('目标相册', b)
+  await button('选择第1张照片').click()
   await expect(page.locator('.warning')).toContainText('无需四位码')
   await button('添加到相册').click()
   expect((await album(b)).count).toBe(0)
@@ -123,6 +126,7 @@ test('cross-album confirmation, per-album notes, private trash and last normal r
   expect((await page.request.get(original)).status()).toBe(200)
   await note(page, '展台的题词')
   await organize('remove')
+  await button('选择第1张照片').click()
   await button('从相册移除').click()
   await expect(page.locator('.confirmText')).not.toContainText('私密')
   await button('确认从相册移除').click()
@@ -171,6 +175,7 @@ test('mixed removal preview, empty album deletion, restore and explicit permanen
   await cover(page, a).click()
   await organize('link')
   await choose('目标相册', b)
+  await button('选择第1张照片').click()
   await button('添加到相册').click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await organize('remove')
@@ -218,6 +223,78 @@ test('mixed removal preview, empty album deletion, restore and explicit permanen
   expect((await album(b)).photos[0].id).toBe(original.photos[0].id)
 })
 
+test('an empty album can be made private without uploading a photo', async ({ page }, info) => {
+  const name = info.project.name + '空白手记'
+  const { button, organize, lock } = controls(page)
+  await login(page)
+  await unlock(page)
+  await create(page, name, '留下相册备注', '普通')
+  await organize('privacy')
+  await button('设为私密').click()
+  await expect(cover(page, name)).toContainText('私密 · 0 张')
+  await expect(cover(page, name)).toContainText('留下相册备注')
+  await lock()
+  await expect(cover(page, name)).toHaveCount(0)
+})
+
+test('changing album privacy updates a locked device and preserves the open album', async ({
+  page,
+  browser,
+}, info) => {
+  const name = info.project.name + '潮汐切换'
+  const { button, organize, album, lock } = controls(page)
+  await login(page)
+  await create(page, name, '相册里的文字')
+  await upload(page, 2)
+  const before = await album(name)
+  const other = await browser.newPage()
+  try {
+    await login(other)
+    await cover(other, name).click()
+    await other.getByRole('button', { name: '整理相册' }).click()
+    await expect(other.locator('option[value=privacy]')).toHaveCount(0)
+    await other.getByRole('button', { name: '关闭', exact: true }).click()
+    await other.locator('.deck').click()
+    await loaded(other.locator('.current img'))
+
+    await page.bringToFront()
+    await unlock(page)
+    await cover(page, name).click()
+    await button('切换至网格').click()
+    await page.locator('.cell').nth(1).click()
+    await button('收起大图').click()
+    await organize('privacy')
+    await expect(page.locator('.warning')).toContainText('其他普通相册')
+    await button('设为私密').click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.locator('.cell').nth(1)).toHaveAttribute('aria-current', 'true')
+    await expect(other.locator('.viewer,.reader')).toHaveCount(0)
+    await expect(other).toHaveURL('/')
+    await expect(cover(other, name)).toHaveCount(0)
+    await expect(other.locator('body')).not.toContainText('相册里的文字')
+    const url = '/api/albums/' + before.id
+    expect((await other.request.get(url)).status()).toBe(404)
+    await button('返回全部相册').click()
+    await expect(cover(page, name)).toContainText('私密')
+    await lock()
+    await expect(cover(page, name)).toHaveCount(0)
+
+    await unlock(page)
+    await cover(page, name).click()
+    await organize('privacy')
+    await expect(page.locator('.warning')).toContainText('照片备注和相册备注')
+    await button('转为普通').click()
+    await button('取消').click()
+    expect((await other.request.get(url)).status()).toBe(404)
+    await button('转为普通').click()
+    await button('确认转为普通').click()
+    await expect(cover(other, name)).toContainText('相册里的文字')
+    expect(await album(name)).toEqual(before)
+  } finally {
+    await other.close()
+  }
+})
+
 test('a locked sibling tab drops a removed photo and private sharing uses a single original', async ({
   page,
   context,
@@ -254,6 +331,7 @@ test('a locked sibling tab drops a removed photo and private sharing uses a sing
     await cover(page, a).click()
     await organize('move')
     await choose('目标相册', b)
+    await button('选择第1张照片').click()
     await button('移动到相册').click()
     await button('确认移动到相册').click()
     await expect(page.locator('.number')).toHaveText('1 / 1')

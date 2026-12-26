@@ -14,7 +14,7 @@ async function until(fn: () => boolean) {
   assert.ok(fn(), 'Expected upload files to reach requested state')
 }
 
-test('a private upload cannot complete after revocation or leave a partial file', async (t) => {
+test('a private upload cannot outlive a grant or album privacy change or leave partial files', async (t) => {
   const { app, options, url, cleanup } = await setup()
   t.after(async () => {
     await app.close()
@@ -60,20 +60,23 @@ test('a private upload cannot complete after revocation or leave a partial file'
     stream.write(bytes.subarray(0, bytes.length - 16))
     return stream
   }
+  function finish(stream: ReturnType<typeof begin>) {
+    const status = new Promise<number | undefined>((resolve, reject) => {
+      stream.once('response', (res) => {
+        res.resume()
+        resolve(res.statusCode)
+      })
+      stream.on('error', reject)
+    })
+    stream.write(bytes.subarray(-16))
+    stream.end('\r\n--boundary123--\r\n')
+    return status
+  }
   const stream = begin()
   await until(() => files().some((f) => f.endsWith('.part')))
   await call('lock', {})
   grant = ''
-  const status = new Promise<number | undefined>((resolve, reject) => {
-    stream.once('response', (res) => {
-      res.resume()
-      resolve(res.statusCode)
-    })
-    stream.on('error', reject)
-  })
-  stream.write(bytes.subarray(-16))
-  stream.end('\r\n--boundary123--\r\n')
-  assert.equal(await status, 403)
+  assert.equal(await finish(stream), 403)
   assert.deepEqual(files(), [])
   assert.equal((await call('albums'))[0].count, 0)
   grant = (await call('unlock', { pin: account.pin })).token
@@ -84,4 +87,29 @@ test('a private upload cannot complete after revocation or leave a partial file'
   canceled.destroy()
   await until(() => files().length === 0)
   assert.equal((await call('albums/' + hidden.id)).count, 0)
+
+  const events = await fetch(url + '/api/account/events', {
+    headers: { cookie },
+    signal: AbortSignal.timeout(5000),
+  })
+  const reader = events.body!.pipeThrough(new TextDecoderStream()).getReader()
+  const pending = begin()
+  await until(() => files().some((f) => f.endsWith('.part')))
+  await call('albums/' + hidden.id + '/organize', {
+    action: 'privacy',
+    isPrivate: false,
+    allowPublic: true,
+    photoIds: [],
+  })
+  assert.equal(await finish(pending), 409)
+  assert.deepEqual(files(), [])
+  assert.equal((await call('albums/' + hidden.id)).count, 0)
+  let received = ''
+  while (received.split('\n\n').length < 3) {
+    const { done, value } = await reader.read()
+    assert.ok(!done)
+    received += value
+  }
+  await reader.cancel()
+  assert.equal(received, 'data: 0\n\nevent: album-privacy\ndata: ' + hidden.id + '\n\n')
 })

@@ -222,6 +222,48 @@ test('a suspended page checks access before revealing photos after a missed lock
   }
 })
 
+test('a resumed page stays private when the session succeeds but albums cannot refresh', async ({
+  browser,
+}) => {
+  const env = await setup(true)
+  const page = await browser.newPage({ baseURL: env.url, serviceWorkers: 'block' })
+  const name = '远山薄雾'
+  try {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'EventSource', { value: undefined })
+    })
+    await login(page)
+    await create(page, name)
+    await upload(page, 1)
+    await cover(page, name).click()
+    await page.locator('.deck').click()
+    await loaded(page.locator('.current img'))
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await expect(page.locator('.viewer')).toBeHidden()
+    const db = openDatabase(env.options.dbDir)
+    db.prepare('UPDATE albums SET isPrivate=1 WHERE name=?').run(name)
+    db.close()
+    await page.route('**/api/albums**', (route) => route.abort())
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: false })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await expect(button(page, '重新连接')).toBeVisible()
+    await expect(page.locator('.reader,.viewer')).toHaveCount(0)
+    await page.unroute('**/api/albums**')
+    await button(page, '重新连接').click()
+    await expect(page.locator('header .word')).toBeVisible()
+    await expect(cover(page, name)).toHaveCount(0)
+  } finally {
+    await page.close()
+    await env.app.close()
+    env.cleanup()
+  }
+})
+
 test('a remote privacy change preserves an unfinished note in a normal album', async ({ browser }) => {
   const env = await setup(true)
   const page = await browser.newPage({ baseURL: env.url })

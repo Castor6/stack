@@ -16,6 +16,7 @@
     --turn: 1;
     --radius: 2px;
     --pad: clamp(22px, 5cqw, 66px);
+    --bar-height: clamp(64px, 7.7cqw, 85px);
     --foil: #b48152;
     position: relative;
     isolation: isolate;
@@ -34,7 +35,7 @@
     justify-content: space-between;
     gap: clamp(14px, 2.5cqw, 35px);
     padding: 0 var(--pad);
-    min-height: clamp(64px, 7.7cqw, 85px);
+    min-height: var(--bar-height);
     background: #faf5e8d9;
     border-bottom: 1px solid var(--stroke);
   }
@@ -257,11 +258,17 @@
     place-items: center;
     font-size: 24px;
   }
+  .reader:not(.isGrid) {
+    --tools-height: clamp(63px, 7.6cqw, 86px);
+    --spread-height: calc(100dvh - var(--bar-height) - var(--tools-height));
+    min-height: 0;
+    padding-bottom: 0;
+  }
   .readerTools {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    min-height: clamp(63px, 7.6cqw, 86px);
+    min-height: var(--tools-height);
     font-size: 14px;
     color: var(--rust);
   }
@@ -274,13 +281,16 @@
     grid-template-columns: 1.17fr 1fr;
     align-items: center;
     gap: min(6cqw, 98px);
-    padding: min(1.5cqw, 21px) min(1.9cqw, 26px) 0;
+    padding: 0 min(1.9cqw, 26px);
+    min-height: var(--spread-height);
     max-width: 1370px;
     margin: auto;
   }
   .gallery {
     position: relative;
     width: 100%;
+    justify-self: center;
+    max-width: max(320px, var(--spread-height));
     aspect-ratio: 1;
     isolation: isolate;
     clip-path: inset(-12% -10% -10% -17%);
@@ -290,7 +300,7 @@
     width: 88%;
     aspect-ratio: 1;
     left: 6%;
-    bottom: 1.8%;
+    top: 6%;
     display: block;
     user-select: none;
     isolation: isolate;
@@ -402,7 +412,7 @@
   }
   .entry {
     min-width: 0;
-    padding: 1cqw 1.3cqw 0 0;
+    padding: 1cqw 1.3cqw 1cqw 0;
   }
   .entryHead {
     display: flex;
@@ -435,6 +445,10 @@
     width: 33px;
     height: 33px;
     min-height: 30px;
+  }
+  .noteEdit {
+    width: 33px;
+    min-height: 33px;
   }
   .number {
     font: 500 13px var(--mono);
@@ -658,7 +672,6 @@
     display: flex;
     flex-direction: column;
     gap: 14px;
-    min-height: clamp(107px, 12.5cqw, 159px);
     overflow-wrap: anywhere;
   }
   .memo {
@@ -669,6 +682,7 @@
     overflow: hidden;
   }
   .properties {
+    min-height: clamp(107px, 12.5cqw, 159px);
     font: 500 14px/1.5 var(--mono);
     color: var(--dim);
   }
@@ -868,14 +882,11 @@
     }
   }
   .page.home {
-    min-height: calc(100dvh - clamp(64px, 7.7cqw, 85px));
+    min-height: calc(100dvh - var(--bar-height));
     padding-bottom: 20px;
   }
   .sleeve:before {
     z-index: 1;
-  }
-  .entry .lines .excerpt {
-    min-height: 1.45em;
   }
   .entry h2 {
     overflow-wrap: anywhere;

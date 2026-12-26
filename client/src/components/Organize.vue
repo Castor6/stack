@@ -4,8 +4,9 @@ import type { AlbumView, Organize, RemovalPlan } from '../../../shared/model'
 import { NAME_LIMIT, TRASH_DAYS } from '../../../shared/model'
 import {
   albums,
-  photo,
+  changeAlbumPrivacy,
   panel,
+  profile,
   home,
   refresh,
   notify,
@@ -26,11 +27,12 @@ const actions = {
   remove: '从相册移除',
   cover: '设置封面',
   rename: '重命名相册',
+  privacy: album.isPrivate ? '转为普通' : '设为私密',
   delete: '删除相册',
 }
 type Action = keyof typeof actions
-const action = ref<Action>(album.count ? 'link' : 'rename')
-const selected = ref(new Set(photo.value?.albumId === album.id ? [photo.value.id] : []))
+const action = ref<Action | ''>('')
+const selected = ref(new Set<string>())
 const targets = computed(() => albums.value.filter((a) => a.id !== album.id))
 const targetId = ref('')
 const target = computed(() => targets.value.find((a) => a.id === targetId.value))
@@ -56,9 +58,10 @@ const targetPrivate = computed(() =>
 )
 const exposing = computed(() => album.isPrivate && targetPrivate.value === false)
 const submitButton = ref<HTMLButtonElement>()
-const cancelDelete = ref<HTMLButtonElement>()
+const cancelButton = ref<HTMLButtonElement>()
 const disabled = computed(() => {
-  if (busy.value) return true
+  if (!action.value || busy.value) return true
+  if (action.value === 'privacy') return !unlocked.value
   if (action.value === 'rename') return !rename.value.trim() || rename.value.trim() === album.name
   if (action.value === 'cover') return coverId.value === (album.customCover ? album.cover?.id : null)
   return (
@@ -68,7 +71,7 @@ const disabled = computed(() => {
   )
 })
 watch(
-  [action, targetId, name, selected, splitPrivate, coverId, rename],
+  [action, targetId, targetPrivate, name, selected, splitPrivate, coverId, rename],
   () => {
     confirm.value = false
     error.value = ''
@@ -116,7 +119,7 @@ async function submit() {
   try {
     if (action.value === 'rename' || action.value === 'cover') {
       const updated = await api.update(
-        album.id,
+        album,
         action.value === 'rename' ? { name: rename.value.trim() } : { coverId: coverId.value },
       )
       if (scope !== panel.value) return
@@ -126,14 +129,20 @@ async function submit() {
       notify(action.value === 'rename' ? '已重命名相册' : '已更新相册封面')
       return
     }
-    if ((action.value !== 'link' || exposing.value) && !confirm.value) {
+    const needsConfirmation =
+      action.value === 'privacy' ? album.isPrivate : action.value !== 'link' || exposing.value
+    if (needsConfirmation && !confirm.value) {
       if (removing.value) plan.value = await api.removal(album.id, ids.value, action.value === 'delete')
       if (scope !== panel.value) return
       confirm.value = true
       void nextTick(() => {
-        if (cancelDelete.value) cancelDelete.value.focus()
+        if (cancelButton.value) cancelButton.value.focus()
         else submitButton.value?.scrollIntoView({ block: 'nearest' })
       })
+      return
+    }
+    if (action.value === 'privacy') {
+      await changeAlbumPrivacy(album, confirm.value)
       return
     }
     const { added, forgetIds } = await api.organize(album.id, command())
@@ -170,7 +179,8 @@ async function submit() {
   <div class="organizer" :class="{ deletePrompt: confirm && action === 'delete' }">
     <label class="fieldName"
       >操作
-      <select class="noteField credential" v-model="action" :disabled="busy">
+      <select class="noteField credential" v-model="action" :disabled="busy" data-initial-focus>
+        <option disabled value="">请选择操作</option>
         <optgroup v-if="album.count" label="照片">
           <option
             v-for="value in ['link', 'move', 'split', 'remove'] as const"
@@ -182,17 +192,33 @@ async function submit() {
         </optgroup>
         <optgroup label="相册">
           <option value="rename">{{ actions.rename }}</option>
+          <option v-if="unlocked" value="privacy">{{ actions.privacy }}</option>
           <option v-if="album.count" value="cover">{{ actions.cover }}</option>
           <option v-if="album.count" value="merge">{{ actions.merge }}</option>
           <option value="delete">{{ actions.delete }}</option>
         </optgroup>
       </select>
     </label>
-    <form @submit.prevent="submit">
+    <form v-if="action" @submit.prevent="submit">
       <fieldset :disabled="busy">
         <label v-if="action === 'rename'" class="fieldName"
           >相册名称<input class="noteField" v-model="rename" :maxlength="NAME_LIMIT" required
         /></label>
+        <template v-else-if="action === 'privacy'">
+          <p v-if="!profile.protection">私密保护已关闭，所有已登录的设备都能查看私密相册。</p>
+          <p v-if="album.isPrivate" class="warning">
+            转为普通后，所有已登录的设备无需四位码即可查看这本相册的原图、照片备注和相册备注。
+          </p>
+          <template v-else>
+            <p v-if="profile.protection">设为私密后，解锁才能查看这本相册及其备注。</p>
+            <p v-if="album.count" class="warning">
+              如果照片也在其他普通相册中，仍可从那些相册查看原图。
+            </p>
+          </template>
+          <div v-if="confirm" class="confirmText" role="status">
+            确认将「{{ album.name }}」转为普通相册？
+          </div>
+        </template>
         <template v-else-if="action === 'cover'">
           <div class="selection">
             <span>{{ coverId ? '已选自定义封面' : '默认使用第一张' }}</span>
@@ -301,8 +327,8 @@ async function submit() {
           {{ busy ? '处理中…' : (confirm ? '确认' : '') + actions[action] }}
         </button>
         <button
-          v-if="confirm && action === 'delete'"
-          ref="cancelDelete"
+          v-if="confirm && (action === 'delete' || action === 'privacy')"
+          ref="cancelButton"
           type="button"
           class="textAction"
           @click="confirm = false"

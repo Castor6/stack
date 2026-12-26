@@ -140,6 +140,93 @@ test('album access determines original visibility, including after removal of th
   )
 })
 
+test('privacy changes require a grant and a whole-album snapshot and preserve independent edits', async (t) => {
+  const { album, add, call, library, bytes } = await environment(t)
+  const a = album('湖畔')
+  const b = album('分享')
+  const shared = add(a)
+  const only = add(a)
+  const photoIds = [only.id, shared.id]
+  const path = 'albums/' + a.id
+  const change = (body: object, grant = true) => call(path + '/organize', body, grant)
+  const hide = { action: 'privacy', photoIds, isPrivate: true }
+  const show = { ...hide, isPrivate: false, allowPublic: true }
+  const original = (p: Photo) => 'photos/' + p.id + '/original?v=' + p.version
+  library.organize(a.id, { action: 'link', targetId: b.id, photoIds: [shared.id] }, false)
+  library.edit(shared.id, { note: '本册专属' }, false, a.id)
+  library.edit(shared.id, { position: 0.25 }, false, a.id)
+  library.update(a.id, { coverId: shared.id }, false)
+  library.orderPhotos(a.id, photoIds, false)
+  const before = library.view(a.id, false)
+  const summary = library.summary(false)
+  assert.equal((await change(hide, false)).statusCode, 404)
+  assert.equal((await change({ ...hide, photoIds: [] })).statusCode, 409)
+  assert.equal((await change({ ...hide, photoIds: [only.id, only.id] })).statusCode, 409)
+  assert.deepEqual((await change(hide)).json(), { added: 0, forgetIds: [only.id] })
+  assert.equal((await change(hide)).statusCode, 409)
+  assert.equal((await call(path)).statusCode, 404)
+  assert.equal((await call(original(only))).statusCode, 404)
+  assert.deepEqual((await call(original(only), undefined, true)).rawPayload, bytes)
+  assert.deepEqual((await call(original(shared))).rawPayload, bytes)
+  assert.equal((await call('albums?summary=1')).body.includes('本册专属'), false)
+  assert.equal(library.summary(false).normalCount, 1)
+  assert.equal(library.summary(true).privateCount, 1)
+  const hidden = library.view(a.id, true)
+  assert.equal(hidden.isPrivate, true)
+  assert.ok(hidden.photos.every((photo) => photo.isPrivate))
+  assert.equal(hidden.cover?.alsoInNormalAlbum, true)
+  assert.equal(hidden.cover?.note, '本册专属')
+  assert.equal((await change(show, false)).statusCode, 404)
+  assert.equal((await change({ ...hide, isPrivate: false })).statusCode, 409)
+  assert.equal((await change({ ...show, photoIds: [only.id] })).statusCode, 409)
+  assert.equal((await call(path)).statusCode, 404)
+  assert.deepEqual((await change(show)).json(), { added: 0, forgetIds: [] })
+  assert.deepEqual(library.view(a.id, false), before)
+  assert.deepEqual(library.summary(false), summary)
+})
+
+test('restoring after an album changed privacy respects the scope at deletion', async (t) => {
+  const { album, add, call, library, trash } = await environment(t)
+  const a = album('旅行')
+  const path = 'albums/' + a.id + '/organize'
+  const hide = { action: 'privacy', photoIds: [], isPrivate: true }
+  const show = { ...hide, isPrivate: false, allowPublic: true }
+  const discard = (ids: string[]) =>
+    library.organize(a.id, { action: 'remove', photoIds: ids, lastIds: ids }, true)
+  discard([add(a).id, add(a).id, add(a).id])
+  const ids = trash.list(false).map((p) => p.entryId)
+  assert.equal((await call(path, hide, true)).statusCode, 200)
+  const secret = add(library.album(a.id, true))
+  discard([secret.id])
+  assert.equal(trash.list(false).length, 3)
+  const explicit = { entryIds: ids, targetId: a.id }
+  assert.equal((await call('trash/restore', explicit)).statusCode, 404)
+  assert.equal((await call('trash/restore', explicit, true)).statusCode, 409)
+  assert.equal((await call('trash/restore', { entryIds: ids.slice(0, 2) })).json().restored, 2)
+  assert.equal((await call('trash/restore', { entryIds: ids.slice(2) })).json().restored, 1)
+  const normal = library.list(false)
+  assert.equal(normal.length, 1)
+  assert.notEqual(normal[0].id, a.id)
+  assert.equal(normal[0].name, a.name)
+  assert.equal(normal[0].count, 3)
+  assert.equal((await call(path, show, true)).statusCode, 200)
+  assert.deepEqual(trash.list(false), [])
+  const entryIds = [trash.list(true)[0].entryId]
+  assert.equal((await call('trash/restore', { entryIds }, true)).json().restored, 1)
+  assert.equal(library.album(a.id, false).count, 0)
+  assert.equal(library.photo(secret.id, true).isPrivate, true)
+
+  discard([add(a).id])
+  await call('account/protection', { enabled: false, password: account.password }, false, 'PUT')
+  assert.equal((await call(path, hide)).statusCode, 200)
+  assert.equal((await call(path, show)).statusCode, 200)
+  assert.equal(
+    (await call('trash/restore', { entryIds: [trash.list(false)[0].entryId] })).statusCode,
+    200,
+  )
+  assert.equal(library.album(a.id, false).count, 1)
+})
+
 test('manual order, rename, covers and editing survive a restart without affecting hidden slots', async (t) => {
   const { library, album, add, call, options } = await environment(t)
   const a = album('甲'),

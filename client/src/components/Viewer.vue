@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, nextTick } from 'vue'
 import { index, photo, panel, viewing, editing } from '../library'
-import { date, size, reduced, wrap } from '../ui'
+import { date, size, mobile, reduced, wrap } from '../ui'
 import { trapTab } from '../focus'
 import { useGestures } from '../gestures'
 import type { AlbumView } from '../../../shared/model'
@@ -142,7 +142,18 @@ onBeforeUnmount(() => {
         </div>
         <div class="inscription" v-if="!info">
           <NotePreview variant="memo" :subject="{ type: 'photo', photo }" editable />
-          <time class="datestamp">{{ date(photo.createdAt) }}</time>
+          <div class="noteStamp">
+            <time class="datestamp">{{ date(photo.createdAt) }}</time>
+            <button
+              class="noteEdit"
+              aria-label="编辑照片备注"
+              :title="mobile ? undefined : photo.note ? '编辑照片备注' : '添加照片备注'"
+              aria-haspopup="dialog"
+              @click="panel = { type: 'photo', photo }"
+            >
+              <Icon name="pen" />
+            </button>
+          </div>
         </div>
         <div v-else class="properties">
           <span class="filename">{{ photo.name }}</span>
